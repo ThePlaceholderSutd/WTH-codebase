@@ -174,6 +174,18 @@ def live_forecast(hh, plug_kwh_today, live_watts, now):
                 cross = d.isoformat()
                 break
 
+    # Every day of the month for the charts: actual kWh where known, projected kWh for the rest.
+    usual = hh.patterns["dow_avg_kwh"]
+    days = [{"date": r["date"], "day": i + 1, "dow": r["dow"], "actual_kwh": r["kwh"],
+             "projected_kwh": r["kwh"], "usual_kwh": r2(usual[r["dow"]]), "status": "complete"}
+            for i, r in enumerate(hh.completed)]
+    days.append({"date": hh.today.isoformat(), "day": hh.today.day, "dow": hh.today.weekday(),
+                 "actual_kwh": round(kwh_today, 3), "projected_kwh": r2(kwh_today + rest_today),
+                 "usual_kwh": r2(usual[hh.today.weekday()]), "status": "today"})
+    days += [{"date": d.isoformat(), "day": d.day, "dow": d.weekday(), "actual_kwh": None,
+              "projected_kwh": r2(e), "usual_kwh": r2(usual[d.weekday()]), "status": "forecast"}
+             for d, e in zip(later, later_exp)]
+
     over = mtd >= limit
     mood = "angry" if over else sim.mood_for(proj / limit)
     proj_bill = proj * TARIFF
@@ -203,6 +215,9 @@ def live_forecast(hh, plug_kwh_today, live_watts, now):
         "live_watts": round(sum(live_watts.values())),
         "background_watts": round(hh.background_w),
         "running_cost_per_hour": r2(draw_w / 1000 * TARIFF),
+        "days_in_month": hh.n_days,
+        "days": days,
+        "last_month_kwh": hh.hist_months[-1]["kwh"],
         "bill": {
             "projected_sgd": r2(proj_bill), "last_month_sgd": last_bill, "two_months_ago_sgd": prev_bill,
             "change_vs_last_month_pct": r2((proj_bill / last_bill - 1) * 100),
@@ -213,9 +228,19 @@ def live_forecast(hh, plug_kwh_today, live_watts, now):
 
 
 # ----------------------------------------------------------------------------- reports
-def daily_report(hh, plug_kwh_today, live_watts, online, now):
-    """Today so far (real readings) vs what is usual for this weekday, plus the last 7 completed days."""
+def daily_report(hh, plug_kwh_today, live_watts, online, now, hourly_tracked=None):
+    """Today so far (real readings) vs what is usual for this weekday, plus the last 7 completed days.
+
+    hourly_tracked: optional 24 kWh values from the plugs, one per hour of today; the untracked
+    background is spread evenly over the hours elapsed.
+    """
     frac, tracked, background, kwh_today = _today(hh, plug_kwh_today, now)
+    hours_elapsed = frac * 24
+    hourly = []
+    for h in range(min(24, math.ceil(hours_elapsed)) if hourly_tracked is not None else 0):
+        bg = hh.others_daily_kwh / 24 * min(1.0, hours_elapsed - h)
+        hourly.append({"hour": h, "tracked_kwh": round(hourly_tracked[h], 4),
+                       "background_kwh": round(bg, 4), "kwh": round(hourly_tracked[h] + bg, 4)})
     usual_full = hh.patterns["dow_avg_kwh"][hh.today.weekday()]
     usual_now = usual_full * frac
     pct = (kwh_today / usual_now - 1) * 100 if usual_now > 0 else 0.0
@@ -264,6 +289,7 @@ def daily_report(hh, plug_kwh_today, live_watts, online, now):
         "usual_kwh_by_now": round(usual_now, 3),
         "vs_usual_pct": r2(pct), "status": _status(pct),
         "appliances": appliances,
+        "hourly": hourly,
         "last_7_days": [_day_check(r, hh.patterns) for r in hh.completed[-7:]],
         "insights": insights,
     }
@@ -288,14 +314,18 @@ def weekly_report(hh, week=None):
     return rep
 
 
-def monthly_report(hh):
+def monthly_report(hh, projected_kwh=None):
     """The model's monthly summary over the completed days so far (complete=false until month end).
 
-    The weekly reports are passed in so an unfinished month is judged on the latest month-end projection.
+    An unfinished month is judged on a month-end projection: `projected_kwh` (pass the live
+    forecast's so the page agrees with /api/forecast), else the latest weekly report's.
     """
-    weeklies = [sim.weekly_report(w * 7, hh.current_all, hh.hist_months, hh.hist_daily,
-                                  hh.patterns, hh.year, hh.month, limit=hh.limit)
-                for w in available_weeks(hh)]
+    if projected_kwh is not None:
+        weeklies = [{"prediction": {"end_of_month_kwh": r2(projected_kwh)}}]
+    else:
+        weeklies = [sim.weekly_report(w * 7, hh.current_all, hh.hist_months, hh.hist_daily,
+                                      hh.patterns, hh.year, hh.month, limit=hh.limit)
+                    for w in available_weeks(hh)]
     rep = sim.monthly_summary(hh.completed, hh.hist_months, hh.patterns, weeklies,
                               hh.year, hh.month, limit=hh.limit)
     rep["as_of"] = hh.completed[-1]["date"]

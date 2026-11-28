@@ -18,7 +18,8 @@ energy-starter/
 │   ├── engine.py               # app-facing layer: model + today's live readings
 │   ├── baselines.json          # monthly kWh limit per planning area / flat type
 │   └── simulation.json         # precomputed demo output (reference)
-├── templates/index.html        # dashboard (daily/weekly/monthly.html come with the dashboards branch)
+├── templates/index.html        # setup + live overview
+├── templates/{daily,weekly,monthly}.html  # dashboards (markup); logic in static/dashboard.js
 ├── static/                     # Bootstrap + Chart.js copies, so the page works offline
 │   ├── bootstrap.min.css
 │   └── chart.umd.js
@@ -92,12 +93,14 @@ Join the phone to **EnergyHub** and open `http://192.168.4.2:5000` (your laptop'
 | POST | Flask `/api/readings` | same JSON (from the hub), or the phone-page payload `{"appliance":"AC","watts":1150,"state":"on"}` (`state` `"off"` is stored as 0 W). The server adds the timestamp |
 | GET | Flask `/api/latest` | latest watts per plug, plus `online` (seen in the last 15 s) |
 | GET / POST | Flask `/api/settings` | GET: saved household + area/flat-type options. POST `{"area":"PUNGGOL","flat_type":"four_rm"}` (`one_to_two_rm`, `three_rm`, `four_rm`, `five_rm_exec`) |
-| GET | Flask `/api/forecast` | month-to-date and projected kWh/cost, 80% range, limit, % used, exceed probability, crossing date, `mood`/`led`/`buzzer`, bill vs last months, running cost per hour, kWh per plug (month and today) |
-| GET | Flask `/api/report/daily` | today so far vs a usual day for this weekday, per-appliance kWh/cost/watts, last 7 days' check, insights |
+| GET | Flask `/api/forecast` | month-to-date and projected kWh/cost, 80% range, limit, % used, exceed probability, crossing date, `mood`/`led`/`buzzer`, bill vs last months, running cost per hour, kWh per plug (month and today), `days` (every day of the month: actual kWh where known, projected kWh for the rest), `last_month_kwh` |
+| GET | Flask `/api/report/daily` | today so far vs a usual day for this weekday, per-appliance kWh/cost/watts, `hourly` kWh for each hour so far (plugs + estimated background), last 7 days' check, insights |
 | GET | Flask `/api/report/weekly?week=N` | the model's weekly report for a completed week (default: latest). Same shape as `weekly_reports[i]` in `model/simulation.json` |
-| GET | Flask `/api/report/monthly` | the model's monthly summary over the completed days so far (`complete: false` until month end) + `history_months`. Same shape as `monthly_summary` in `model/simulation.json` |
+| GET | Flask `/api/report/monthly` | the model's monthly summary over the completed days so far (`complete: false` until month end; an unfinished month is judged on the same live projection as `/api/forecast`) + `history_months`. Same shape as `monthly_summary` in `model/simulation.json` |
 
-The pages `/daily`, `/weekly` and `/monthly` render `templates/daily.html`, `weekly.html` and `monthly.html` when they exist, and show a placeholder until then. Those pages only need to `fetch()` the matching `/api/report/...` endpoint.
+The pages `/daily`, `/weekly` and `/monthly` (also `/daily.html` etc.) render `templates/daily.html`, `weekly.html` and `monthly.html`. The three templates share `static/dashboard.js`, which polls `/api/forecast` and `/api/report/daily` every 5 s and the page's own `/api/report/weekly` or `/monthly` every minute; the household settings card uses `/api/settings`.
+
+**Virtual plugs (demo without hardware):** the "Add virtual plug" form on the dashboards stores a name + wattage in the browser and posts the phone payload to `/api/readings` every 5 s while the page is open (watts when switched on, 0 W when off). They are stored and forecast exactly like ESP32 plugs; a name such as `AC` or `TV` is matched to the model's appliance.
 
 ## About the forecast
 

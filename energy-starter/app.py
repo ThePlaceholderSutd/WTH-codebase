@@ -68,25 +68,38 @@ def latest_rows():
     return [{**dict(r), "online": now - r["ts"] < ONLINE_S} for r in rows]
 
 
-def kwh_by_plug(rows):
-    """Integrate watts over time (trapezoid rule), per plug, in kWh."""
+def integrate_kwh(rows, bucket=lambda plug, ts: plug):
+    """Integrate watts over time (trapezoid rule) per plug, in kWh, summed into bucket(plug, ts)
+    (ts = start of each interval). The default bucket is the plug itself."""
     energy_ws, last = {}, {}
     for r in rows:
         p = r["plug"]
         if p in last:
             prev_w, prev_ts = last[p]
             gap = min(r["ts"] - prev_ts, MAX_GAP_S)
-            energy_ws[p] = energy_ws.get(p, 0.0) + (prev_w + r["watts"]) / 2 * gap
+            b = bucket(p, prev_ts)
+            energy_ws[b] = energy_ws.get(b, 0.0) + (prev_w + r["watts"]) / 2 * gap
         last[p] = (r["watts"], r["ts"])
-    return {p: ws / 3_600_000 for p, ws in energy_ws.items()}
+    return {b: ws / 3_600_000 for b, ws in energy_ws.items()}
+
+
+def rows_since(start):
+    with db() as con:
+        return con.execute(
+            "SELECT plug, watts, ts FROM readings WHERE ts >= ? ORDER BY ts", (start.timestamp(),)
+        ).fetchall()
 
 
 def kwh_since(start):
-    with db() as con:
-        rows = con.execute(
-            "SELECT plug, watts, ts FROM readings WHERE ts >= ? ORDER BY ts", (start.timestamp(),)
-        ).fetchall()
-    return kwh_by_plug(rows)
+    return integrate_kwh(rows_since(start))
+
+
+def kwh_by_hour_today(now):
+    """kWh measured by the plugs in each hour of today (24 values)."""
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    t0 = midnight.timestamp()
+    by_hour = integrate_kwh(rows_since(midnight), lambda plug, ts: min(23, int((ts - t0) // 3600)))
+    return [by_hour.get(h, 0.0) for h in range(24)]
 
 
 def live_state():
@@ -181,7 +194,8 @@ def forecast():
 def report_daily():
     hh, needs_setup = current_household()
     now, today_kwh, live_watts, online = live_state()
-    return jsonify({**engine.daily_report(hh, today_kwh, live_watts, online, now), "needs_setup": needs_setup})
+    rep = engine.daily_report(hh, today_kwh, live_watts, online, now, hourly_tracked=kwh_by_hour_today(now))
+    return jsonify({**rep, "needs_setup": needs_setup})
 
 
 @app.get("/api/report/weekly")
@@ -197,8 +211,11 @@ def report_weekly():
 
 @app.get("/api/report/monthly")
 def report_monthly():
+    """Month summary; an unfinished month is judged on the same live projection as /api/forecast."""
     hh, needs_setup = current_household()
-    return jsonify({**engine.monthly_report(hh), "needs_setup": needs_setup})
+    now, today_kwh, live_watts, _ = live_state()
+    proj = engine.live_forecast(hh, today_kwh, live_watts, now)["projected_kwh"]
+    return jsonify({**engine.monthly_report(hh, projected_kwh=proj), "needs_setup": needs_setup})
 
 
 if __name__ == "__main__":
