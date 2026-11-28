@@ -1,9 +1,10 @@
-{# Daily / weekly / monthly dashboards share this page; `page` picks the view. Logic: static/dashboard.js #}
+{# Daily / weekly / monthly dashboards (page pattern 4, Dashboard: read-only glance) share this page;
+   `page` picks the view. Logic: static/dashboard.js. Household settings live on /settings. #}
 {% extends "base.html" %}
 {% set heading = {
-  "daily":   ("Daily",   "Today, hour by hour, from your smart plugs"),
-  "weekly":  ("Weekly",  "This week so far, plus the model's forecast to Sunday"),
-  "monthly": ("Monthly", "This month day by day, against your household limit"),
+  "daily":   ("Daily",   "Today, hour by hour, from your sensors."),
+  "weekly":  ("Weekly",  "This week so far, plus the model's forecast to Sunday."),
+  "monthly": ("Monthly", "This month day by day, against your household limit."),
 }[page] %}
 {# hero tiles: (period, limit label) — today / this week use a pro-rated share of the monthly limit #}
 {% set hero = {
@@ -11,27 +12,21 @@
   "weekly":  ("this week",  "Weekly budget"),
   "monthly": ("this month", "Monthly limit"),
 }[page] %}
+{# ledger card: (title, description, first column) #}
+{% set ledger = {
+  "daily":   ("Daily energy ledger",   "Each day's kWh and cost this month, from the hub and the prediction model.", "Day"),
+  "weekly":  ("Weekly energy ledger",  "Each week's kWh and cost this month (Monday to Sunday), against a usual week.", "Week"),
+  "monthly": ("Monthly energy ledger", "Each month's kWh and bill: this month so far and your previous months, against your limit.", "Month"),
+}[page] %}
 {% block title %}{{ heading[0] }}{% endblock %}
 
 {% block content %}
   <div class="page-head">
     <div>
       <h1>{{ heading[0] }}</h1>
-      <div class="page-sub">{{ heading[1] }}</div>
+      <p class="page-sub">{{ heading[1] }}</p>
     </div>
-    <div class="household-line" id="householdLine"></div>
-  </div>
-
-  <!-- Status: mood sprite + forecast summary -->
-  <div id="spriteBanner" class="sprite-banner">
-    <div class="sprite-frame" id="spriteFrame"></div>
-    <div>
-      <div class="banner-title">
-        <span id="bannerHeadline">Loading forecast…</span>
-        <span id="bannerPill" class="mood-pill">–</span>
-      </div>
-      <div id="bannerMessage" class="banner-desc">Fetching the forecast from the hub…</div>
-    </div>
+    <div class="household-line"><span id="householdLine">–</span><a href="{{ url_for('settings_page') }}">Change home</a></div>
   </div>
 
   <!-- Headline numbers -->
@@ -61,8 +56,8 @@
   {% if page == "weekly" %}
   <!-- Model prediction, weekly page only (static/model_report.js) -->
   <section class="card" id="modelCard" aria-live="polite">
-    <div class="section-title">Model prediction</div>
-    <div class="section-sub">Loading model prediction…</div>
+    <h2 class="section-title">Model prediction</h2>
+    <p class="section-sub">Loading the model's prediction…</p>
   </section>
   {% endif %}
 
@@ -70,8 +65,8 @@
   <section class="card">
     <div class="chart-top">
       <div>
-        <div class="section-title" id="chartTitle">–</div>
-        <div class="section-sub" id="chartSubtitle"></div>
+        <h2 class="section-title" id="chartTitle">–</h2>
+        <p class="section-sub" id="chartSubtitle"></p>
       </div>
     </div>
     <div class="view-kpis" id="viewKpiStrip"></div>
@@ -87,19 +82,15 @@
     <div class="sub-panel" id="belowGraphPanel"></div>
   </section>
 
-  <!-- Appliances -->
-  <section class="card">
+  <!-- Usage breakdown: the 3 sensors and the rooms, for this page's period -->
+  <section class="card" aria-labelledby="usageHeading">
     <div class="card-head">
       <div>
-        <div class="section-title">Connected appliances</div>
-        <div class="section-sub">Ranked by today's usage, compared with your usual for this time of day. Virtual plugs post readings from this browser, so you can demo without hardware.</div>
+        <h2 class="section-title" id="usageHeading">Usage breakdown</h2>
+        <p class="section-sub">{{ {"daily": "Today so far.", "weekly": "This week, Monday to today.", "monthly": "This month so far."}[page] }}</p>
       </div>
+      <span class="meta" id="sensorStatus"></span>
     </div>
-    <form class="appliance-form" id="applianceForm">
-      <label>Virtual plug name<input id="newApplianceName" maxlength="32" placeholder="e.g. AC, TV, Desk fan" required></label>
-      <label>Active power (W)<input id="newApplianceWatts" type="number" min="1" max="30000" step="1" placeholder="e.g. 45" required></label>
-      <button class="btn" type="submit">Add virtual plug</button>
-    </form>
     <div id="rankedApplianceList"></div>
   </section>
 
@@ -107,30 +98,15 @@
   <section class="card" aria-labelledby="ledgerHeading">
     <div class="card-head">
       <div>
-        <div class="section-title" id="ledgerHeading">Daily energy ledger</div>
-        <div class="section-sub">Each day's kWh and cost this month, from the hub and the prediction model.</div>
+        <h2 class="section-title" id="ledgerHeading">{{ ledger[0] }}</h2>
+        <p class="section-sub">{{ ledger[1] }}</p>
       </div>
-      <span class="pill" id="ledgerCount">0 days</span>
+      <span class="meta" id="ledgerCount"></span>
     </div>
-    <div class="ledger-head"><span>Day</span><span>Usage</span><span>Cost</span></div>
+    <div class="ledger-head"><span>{{ ledger[2] }}</span><span>Usage</span><span>Cost</span></div>
     <div id="transactionLedger" class="ledger-list" aria-live="polite"></div>
   </section>
 
-  <!-- Household settings -->
-  <section class="card" id="settings">
-    <div class="card-head">
-      <div>
-        <div class="section-title">Household</div>
-        <div class="section-sub">Your monthly limit is the average usage for your flat type in your planning area.</div>
-      </div>
-    </div>
-    <div class="controls-bar">
-      <label class="field">Planning area<select id="areaSelect"></select></label>
-      <label class="field">Flat type<select id="flatSelect"></select></label>
-      <button type="button" class="btn" id="saveHousehold">Save household</button>
-    </div>
-    <div id="householdNote" class="note"></div>
-  </section>
 {% endblock %}
 
 {% block scripts %}

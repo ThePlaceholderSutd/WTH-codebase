@@ -3,18 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{{ page_title }}{% endblock %} · Home Energy</title>
+  <title>{% block title %}{{ page_title }}{% endblock %} · tamagot-GPT</title>
   <!-- Served from static/ so it works on the ESP32's network (no internet) -->
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body data-timeline="{{ page }}">
 
+  <!-- App chrome: full width, never capped (only .page is) -->
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 16 16" fill="currentColor"><path d="M9.2 1 3 9h4.2L6.6 15 13 6.8H8.6L9.2 1Z"/></svg>
       </span>
-      Home Energy <small>tamagot-GPT</small>
+      tamagot-GPT
     </a>
     <nav class="nav-tabs" aria-label="Dashboards">
       {% for key, label, endpoint in [
@@ -26,12 +27,19 @@
          {% if page == key %}aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
-    <div class="live-badge" id="liveBadge" data-state="wait">
-      <span class="pulse-dot"></span><span id="connStatus">Connecting…</span>
+    <div class="top-right">
+      <div class="live-badge" id="liveBadge" data-state="wait" role="status">
+        <span class="pulse-dot" aria-hidden="true"></span><span id="connStatus">Connecting…</span>
+      </div>
+      <a class="top-link" href="{{ url_for('settings_page') }}" aria-label="Settings"
+         {% if page == "settings" %}aria-current="page"{% endif %}>
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+        <span class="label">Settings</span>
+      </a>
     </div>
   </header>
 
-  <main>
+  <main class="page">
     {% block content %}{% endblock %}
   </main>
 

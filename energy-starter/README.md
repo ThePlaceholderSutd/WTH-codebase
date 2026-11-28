@@ -1,4 +1,4 @@
-# Home Energy Monitor – starter kit (ESP32-network mode)
+# tamagot-GPT – starter kit (ESP32-network mode)
 
 The ESP32 hub creates its own Wi-Fi network, **EnergyHub**. The plug nodes, the laptop and your phone all join it. No router, hotspot or internet is needed.
 
@@ -19,11 +19,12 @@ energy-starter/
 │   ├── baselines.json          # monthly kWh limit per planning area / flat type
 │   └── simulation.json         # precomputed demo output (reference)
 ├── templates/base.html         # shared layout: header, nav tabs (Overview/Daily/Weekly/Monthly)
-├── templates/index.html        # Overview: setup + live snapshot
+├── templates/index.html        # Overview: live snapshot
+├── templates/settings.html     # Settings: planning area + flat type (first visit lands here)
 ├── templates/period.html       # Daily/Weekly/Monthly dashboards (one template, `page` picks the view)
 ├── static/                     # no CDN, so pages work offline on the ESP32 network
 │   ├── app.css                 # shared design system for every page
-│   ├── common.js               # shared helpers, mood sprite + status banner
+│   ├── common.js               # shared helpers (formatting, fetch, live badge, icons, usage table)
 │   └── dashboard.js            # daily/weekly/monthly logic + canvas chart
 ├── esp32_hub/esp32_hub.ino     # creates EnergyHub Wi-Fi, forwards readings to Flask
 └── esp32_plug/esp32_plug.ino   # one per appliance, sends readings to the hub
@@ -100,9 +101,9 @@ Join the phone to **EnergyHub** and open `http://192.168.4.2:5000` (your laptop'
 | GET | Flask `/api/report/weekly?week=N` | the model's weekly report for a completed week (default: latest). Same shape as `weekly_reports[i]` in `model/simulation.json` |
 | GET | Flask `/api/report/monthly` | the model's monthly summary over the completed days so far (`complete: false` until month end; an unfinished month is judged on the same live projection as `/api/forecast`) + `history_months`. Same shape as `monthly_summary` in `model/simulation.json` |
 
-The pages `/daily`, `/weekly` and `/monthly` (also `/daily.html` etc.) render `templates/period.html` (Flask passes `page`). It uses `static/dashboard.js`, which polls `/api/forecast` and `/api/report/daily` every 5 s and the page's own `/api/report/weekly` or `/monthly` every minute; the household settings card uses `/api/settings`.
+The pages `/daily`, `/weekly` and `/monthly` (also `/daily.html` etc.) render `templates/period.html` (Flask passes `page`). It uses `static/dashboard.js`, which polls `/api/forecast` and `/api/report/daily` every 5 s and the page's own `/api/report/weekly` or `/monthly` every minute. Household settings (planning area + flat type) are on `/settings`, which uses `/api/settings`; until a household is saved, every dashboard redirects there.
 
-**Virtual plugs (demo without hardware):** the "Add virtual plug" form on the dashboards stores a name + wattage in the browser and posts the phone payload to `/api/readings` every 5 s while the page is open (watts when switched on, 0 W when off). They are stored and forecast exactly like ESP32 plugs; a name such as `AC` or `TV` is matched to the model's appliance.
+**3 sensors + rooms:** the household has 3 smart-plug sensors: **Aircon, Fridge and TV**. Plug names are matched to them (`AC`/`aircon` → Aircon, `fridge` → Fridge, `tv` → TV); readings from any other plug name are stored but ignored by the dashboards and the model. Everything else in the home has no sensor and is modelled per room: **Room 1 … Room N**, where N comes from the flat type chosen in Settings (1-2 room → 2, 3 room → 3, 4 room → 4, 5 room / Exec → 5). Room usage is synthetic history, and today's room usage is estimated from each room's usual daily kWh. The sensors and rooms are fixed by the flat type; there is no way to add plugs from the dashboard.
 
 ## About the forecast
 

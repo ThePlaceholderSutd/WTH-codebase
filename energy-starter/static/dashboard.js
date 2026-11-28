@@ -4,24 +4,20 @@
 //   /api/report/daily     today's plugs, hourly kWh, usual-for-this-weekday comparison
 //   /api/report/weekly    latest completed week's report (weekly page)
 //   /api/report/monthly   month summary (monthly page)
-//   /api/settings         area + flat type -> monthly limit
-// "Virtual plugs" added in the form post the phone payload to /api/readings from this browser,
-// so the dashboards can be demoed without ESP32 hardware.
+// The sensors (Aircon, Fridge, TV) and rooms are fixed by the flat type chosen at setup.
 (() => {
   "use strict";
 
   const timeline = document.body.dataset.timeline || "daily";
-  const { $, escapeHtml, num, sgd, signed, icon, fmtDate, getJSON } = window.HE;   // static/common.js
+  const { $, escapeHtml, num, sgd, signed, fmtDate, getJSON } = window.HE;   // static/common.js
   const LIVE_POLL_MS = 5000;
   const REPORT_POLL_MS = 60000;
-  const VPLUG_POST_MS = 5000;   // must stay well under the server's 15 s "online" window
   const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
   let fc = null;        // /api/forecast
   let daily = null;     // /api/report/daily
   let report = null;    // /api/report/weekly or /monthly (only on those pages)
-  let options = null;   // /api/settings options
   let online = true;
   let hoverIndex = null;
   let lastDs = null;
@@ -29,84 +25,6 @@
   // ------------------------------------------------------------------- helpers
   const round = (v, d = 2) => Number(v.toFixed(d));
   const pad2 = n => String(n).padStart(2, "0");
-
-  // ------------------------------------------------------------------- virtual plugs
-  const VPLUG_KEY = "homeEnergyVirtualPlugs";
-  let vplugs = [];
-  try { vplugs = JSON.parse(localStorage.getItem(VPLUG_KEY) || "[]"); } catch (_) { vplugs = []; }
-  const saveVplugs = () => localStorage.setItem(VPLUG_KEY, JSON.stringify(vplugs));
-  const findVplug = name => vplugs.find(v => v.name === name);
-
-  function postVplug(v, state) {
-    return fetch("/api/readings", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ appliance: v.name, watts: v.watts, state: state || (v.on ? "on" : "off") })
-    }).catch(() => {});
-  }
-  const postAllVplugs = () => Promise.all(vplugs.map(v => postVplug(v)));
-
-  async function addAppliance(event) {
-    event.preventDefault();
-    const name = $("newApplianceName").value.trim().slice(0, 32);
-    const watts = Number($("newApplianceWatts").value);
-    if (!name || !Number.isFinite(watts) || watts < 1 || watts > 30000) return;
-    const existing = findVplug(name);
-    if (existing) existing.watts = watts;
-    else vplugs.push({ name, watts, on: true });
-    saveVplugs();
-    event.target.reset();
-    await postVplug(findVplug(name));
-    refreshLive();
-  }
-
-  async function toggleVplug(name) {
-    const v = findVplug(name);
-    if (!v) return;
-    v.on = !v.on;
-    saveVplugs();
-    await postVplug(v);
-    refreshLive();
-  }
-
-  async function removeVplug(name) {
-    const v = findVplug(name);
-    if (!v) return;
-    await postVplug(v, "off");
-    vplugs = vplugs.filter(x => x !== v);
-    saveVplugs();
-    refreshLive();
-  }
-
-  // ------------------------------------------------------------------- household settings
-  async function loadSettings() {
-    const s = await getJSON("/api/settings");
-    options = s.options;
-    $("areaSelect").innerHTML = options.areas
-      .map(a => `<option value="${escapeHtml(a.area)}">${escapeHtml(a.area)}</option>`).join("");
-    if (s.household) $("areaSelect").value = s.household.area;
-    fillFlats(s.household ? s.household.flat_type : "four_rm");
-    $("householdNote").textContent = s.needs_setup
-      ? "Pick your planning area and flat type to set your monthly limit."
-      : `Current: ${s.household.area} · ${s.household.flat_label} · ${num(s.household.limit_kwh)} kWh/month`
-        + (s.household.limit_is_estimate ? " (area average)" : "");
-  }
-
-  function fillFlats(selected) {
-    const area = options.areas.find(a => a.area === $("areaSelect").value);
-    $("flatSelect").innerHTML = Object.entries(options.flat_types).map(([k, label]) =>
-      `<option value="${k}">${label}${area.flat_kwh[k] ? ` (${num(area.flat_kwh[k])} kWh)` : " (area avg)"}</option>`).join("");
-    if (selected) $("flatSelect").value = selected;
-  }
-
-  async function saveSettings() {
-    const r = await fetch("/api/settings", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ area: $("areaSelect").value, flat_type: $("flatSelect").value })
-    });
-    if (!r.ok) return;
-    await loadSettings();
-    await Promise.all([refreshLive(), refreshReport()]);
-  }
 
   // ------------------------------------------------------------------- data refresh
   async function refreshLive() {
@@ -133,20 +51,16 @@
 
     renderHero();
     renderLedger();
-    HE.renderBanner(fc);
     renderTimelineDetails();
     drawChart(getChartDatasets());
     renderAppliances();
   }
 
   function renderConnection() {
-    if (!online) { HE.setConnection("Server unreachable", "down"); return; }
+    if (!online) { HE.setConnection(HE.SERVER_DOWN, "down"); return; }
     if (!daily) { HE.setConnection("Connecting…", "wait"); return; }
-    const plugs = daily.appliances.filter(a => a.tracked);
-    const live = plugs.filter(a => a.online).length;
-    HE.setConnection(plugs.length
-      ? `Live · ${live} of ${plugs.length} plug${plugs.length === 1 ? "" : "s"} online`
-      : "Live · no plugs reporting yet", live ? "live" : "wait");
+    const s = HE.sensorsOnline(daily.usage_by_period.today);
+    HE.setConnection(`${s.online} of ${s.total} sensors online`, s.online ? "live" : "wait");
   }
 
   function renderHero() {
@@ -176,7 +90,7 @@
     }
     HE.householdLine(h);
     $("heroTotalKwh").innerHTML = `${num(kwh, timeline === "daily" ? 2 : 1)}<span class="hero-unit">kWh</span>`;
-    $("heroLiveWatts").textContent = `${fc.live_watts.toLocaleString()} W (+~${fc.background_watts} W other)`;
+    $("heroLiveWatts").textContent = `${fc.live_watts.toLocaleString()} W (+~${fc.background_watts} W rooms, estimated)`;
     $("heroDayLabel").textContent = dayLabel;
     $("tariffLabel").textContent = `S$${fc.tariff.toFixed(4)}`;
     $("heroRunningBill").textContent = sgd(cost);
@@ -184,9 +98,26 @@
     $("heroLimitPct").textContent = `${num(limit ? kwh / limit * 100 : 0)}%`;
   }
 
+  // One ledger per page: days (daily), Monday–Sunday weeks (weekly), months (monthly). Newest first.
+  const ledgerRow = (title, meta, kwh, cost, digits = 2) => `
+    <div class="ledger-row">
+      <div>
+        <div class="ledger-title">${title}</div>
+        <div class="ledger-meta">${meta}</div>
+      </div>
+      <div class="ledger-amount">${num(kwh, digits)} kWh</div>
+      <div class="ledger-amount">${sgd(cost)}</div>
+    </div>`;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const EMPTY_LEDGER = `<div class="empty-state"><h3>No usage yet this month</h3>
+      <p>Each day's kWh and cost appear here once your sensors report.</p>
+      <a href="/">Check sensors on the overview</a></div>`;
+
   function renderLedger() {
+    if (timeline === "weekly") return renderWeekLedger();
+    if (timeline === "monthly") return renderMonthLedger();
     const days = fc.days.filter(d => d.actual_kwh !== null).reverse();
-    $("ledgerCount").textContent = `${days.length} day${days.length === 1 ? "" : "s"}`;
+    $("ledgerCount").textContent = plural(days.length, "day");
     $("transactionLedger").innerHTML = days.map(d => {
       const isToday = d.status === "today";
       const pct = d.usual_kwh ? (d.actual_kwh / d.usual_kwh - 1) * 100 : 0;
@@ -202,7 +133,61 @@
           <div class="ledger-amount">${num(d.actual_kwh, isToday ? 3 : 2)} kWh</div>
           <div class="ledger-amount">${sgd(d.actual_kwh * fc.tariff)}</div>
         </div>`;
-    }).join("") || '<div class="ledger-empty">No usage recorded yet this month.</div>';
+    }).join("") || EMPTY_LEDGER;
+  }
+
+  // Calendar weeks (Mon–Sun) of this month; the first/last week may only have a few days in it.
+  function renderWeekLedger() {
+    const weeks = new Map();   // Monday's day-of-month (may be <= 0) -> days of that week in this month
+    fc.days.forEach(d => {
+      const monday = d.day - d.dow;
+      if (!weeks.has(monday)) weeks.set(monday, []);
+      weeks.get(monday).push(d);
+    });
+    const dayFrac = Math.min(1, (daily.hours_elapsed || 0) / 24);
+    const rows = [...weeks.values()].reverse().map(all => {
+      const used = all.filter(d => d.actual_kwh !== null);
+      if (!used.length) return "";                      // a week that hasn't started yet
+      const current = used.some(d => d.status === "today");
+      const kwh = used.reduce((s, d) => s + d.actual_kwh, 0);
+      // usual for the same days; today counts only for the part of the day that has passed
+      const usual = used.reduce((s, d) => s + d.usual_kwh * (d.status === "today" ? dayFrac : 1), 0);
+      const pct = usual ? (kwh / usual - 1) * 100 : 0;
+      const first = fmtDate(all[0].date, false), last = fmtDate(all[all.length - 1].date, false);
+      const range = all.length === 1 ? first : `${first} – ${last}`;
+      // a week cut off by the start/end of the month is compared with usual for just those days
+      const meta = current
+        ? `So far, ${used.length} of ${all.length} days · usual by now ${num(usual, 1)} kWh (${signed(pct, 0)})`
+        : all.length < 7
+        ? `${signed(pct, 0)} vs. usual for ${all.length === 1 ? "that day" : `those ${all.length} days`} (${num(usual, 1)} kWh) · week ${all[0].day === 1 ? "starts in the previous month" : "continues into next month"}`
+        : `${signed(pct, 0)} vs. a usual week (${num(usual, 1)} kWh)`;
+      return ledgerRow(`${current ? "This week" : "Week of " + fmtDate(all[0].date, false)} · ${range}`,
+                       meta, kwh, kwh * fc.tariff, 1);
+    }).filter(Boolean);
+    $("ledgerCount").textContent = plural(rows.length, "week");
+    $("transactionLedger").innerHTML = rows.join("") || EMPTY_LEDGER;
+  }
+
+  // This month so far (live forecast) + the previous months from the monthly report's history.
+  function renderMonthLedger() {
+    const monthName = ym => new Date(`${ym}-01T00:00:00`).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+    const today = fc.days.find(d => d.status === "today");
+    const thisMonth = today.date.slice(0, 7);
+    const rows = [ledgerRow(
+      `${monthName(thisMonth)} · this month`,
+      `So far, day ${today.day} of ${fc.days_in_month} · ${num(fc.pct_of_limit_used, 0)}% of limit · `
+        + `projected ${num(fc.projected_kwh, 0)} kWh (${sgd(fc.projected_cost)})`,
+      fc.month_to_date_kwh, fc.cost_so_far, 1)];
+    const hist = (report && report.history_months) || [];
+    [...hist].reverse().forEach((h, i, arr) => {
+      const prev = arr[i + 1];                          // the month before this one, if we have it
+      const vsPrev = prev ? ` · ${signed((h.kwh / prev.kwh - 1) * 100, 0)} vs. ${monthName(prev.month).split(" ")[0]}` : "";
+      const over = h.kwh > fc.limit_kwh ? ` · over by ${num(h.kwh - fc.limit_kwh, 0)} kWh` : "";
+      rows.push(ledgerRow(monthName(h.month), `${num(h.kwh / fc.limit_kwh * 100, 0)}% of limit${over}${vsPrev} · ${h.days} days`,
+                          h.kwh, h.bill_sgd, 1));
+    });
+    $("ledgerCount").textContent = plural(rows.length, "month");
+    $("transactionLedger").innerHTML = rows.join("");
   }
 
   // tone: "actual" | "forecast" | "benchmark" -> series dot beside the label (text stays ink);
@@ -218,19 +203,9 @@
       </div>`;
   }
 
-  const insightsHtml = lines => (lines || []).map(t =>
-    `<div class="mini-row" style="display:block;">💡 ${escapeHtml(t)}</div>`).join("");
+  const insightsHtml = HE.insights;
 
-  function rankRow(i, name, rightHtml, widthPct) {
-    return `
-      <div class="mini-row" style="display:block;">
-        <div style="display:flex;justify-content:space-between;gap:8px;">
-          <span><strong>#${i + 1} ${icon(name)} ${escapeHtml(name)}</strong></span>
-          <span>${rightHtml}</span>
-        </div>
-        <div class="bar-track"><div class="bar-fill" style="width:${Math.max(0, Math.min(100, widthPct))}%;"></div></div>
-      </div>`;
-  }
+  const MONTHLY_NOT_READY = `<div class="empty-appliances">The monthly summary isn't ready yet: it needs at least one completed day this month.</div>`;
 
   function renderTimelineDetails() {
     const kpiEl = $("viewKpiStrip");
@@ -239,130 +214,51 @@
 
     if (timeline === "daily") {
       $("chartTitle").textContent = "Cumulative usage today";
-      $("chartSubtitle").textContent = "kWh by hour: smart plugs plus estimated untracked loads. The dashed line shows the rest of the day if the current draw continues.";
+      $("chartSubtitle").textContent = "kWh by hour: your 3 sensors plus estimated room usage. The dashed line shows the rest of the day if the current draw continues.";
       const plugs = daily.appliances.filter(a => a.tracked);
       const drawing = plugs.filter(a => a.watts_now > 0).length;
-      kpiEl.innerHTML =
-        kpi("Used today", `${num(daily.kwh_so_far, 3)} kWh`,
-            `${sgd(daily.cost_so_far_sgd)} today · ${num(daily.tracked_kwh, 3)} kWh from plugs`, "actual")
-        + kpi("Live household draw", `${fc.live_watts.toLocaleString()} W`,
-              `${drawing} of ${plugs.length} plugs drawing · ${sgd(fc.running_cost_per_hour)}/hour`)
+      kpiEl.innerHTML =   // "used today" is the headline tile above, so not repeated here
+        kpi("Live household draw", `${fc.live_watts.toLocaleString()} W`,
+              `${drawing} of ${plugs.length} sensors drawing · ${sgd(fc.running_cost_per_hour)}/hour`)
         + kpi("vs. usual " + daily.weekday, signed(daily.vs_usual_pct, 0),
               `Usual by now ${num(daily.usual_kwh_by_now, 2)} kWh · target ${num(fc.limit_kwh / fc.days_in_month, 1)} kWh/day`,
               goodBad(daily.vs_usual_pct));
 
-      panelEl.innerHTML = `
-        <div class="sub-panel-header">
-          <span class="micro-label" style="margin:0;">Live appliance activity</span>
-          <span>Updated every ${LIVE_POLL_MS / 1000} s</span>
-        </div>
-        ${daily.appliances.map(a => {
-          const running = a.watts_now > 0;
-          const state = !a.tracked ? "ESTIMATED" : !a.online ? "OFFLINE" : running ? "RUNNING" : "IDLE";
-          return `
-            <div class="mini-row">
-              <div>
-                <strong>${icon(a.appliance)} ${escapeHtml(a.plug || a.appliance)}</strong>
-                <span style="margin-left:6px;font-size:11px;color:${running ? "var(--appliance-on)" : "var(--appliance-off)"};font-weight:700;">● ${state}</span>
-              </div>
-              <div style="text-align:right;font-variant-numeric:tabular-nums;">
-                <strong>${Math.round(a.watts_now)} W</strong>
-                <span style="color:var(--muted);margin-left:8px;">Today <strong style="color:var(--text);">${num(a.kwh_today, 3)} kWh</strong></span>
-              </div>
-            </div>`;
-        }).join("")}
-        ${insightsHtml(daily.insights)}`;
+      panelEl.innerHTML = insightsHtml(daily.insights);   // per-category numbers: "Usage breakdown" card
     } else if (timeline === "weekly") {
       $("chartTitle").textContent = "Cumulative usage this week";
       $("chartSubtitle").textContent = "kWh, Monday to Sunday: completed days, today so far, and the model's forecast for the rest of the week.";
-      const chg = fc.bill.change_vs_last_month_pct;
-      kpiEl.innerHTML =
-        kpi("Used this month", `${num(fc.month_to_date_kwh)} kWh`,
-            `${num(fc.pct_of_limit_used)}% of ${num(fc.limit_kwh)} kWh limit`, "actual")
-        + kpi("Month-end estimate", `${num(fc.projected_kwh)} kWh`,
-              `Est. bill <strong>${sgd(fc.projected_cost)}</strong> · ${num(fc.exceed_probability_pct, 0)}% chance over limit`, "forecast")
-        + kpi("vs. previous month", `${signed(chg)} bill`,
-              `Last month: ${num(fc.last_month_kwh, 0)} kWh · ${sgd(fc.bill.last_month_sgd)}`, goodBad(chg));
+      // month-level figures live in the Model prediction card above; no extra tiles here
+      kpiEl.innerHTML = "";
 
       // Week report ranking + insights live in the "Model prediction" card (static/model_report.js).
       panelEl.innerHTML = "";
     } else {
       $("chartTitle").textContent = `Cumulative usage, day 1 to ${fc.days_in_month}`;
       $("chartSubtitle").textContent = "kWh this month against your household benchmark pace and the model's month-end estimate.";
-      const h = fc.household;
+      // used, bill and limit are the headline tiles above; here only what they don't show
+      const [lo, hi] = fc.range_80pct_kwh;
       kpiEl.innerHTML =
-        kpi("Limit used", `${num(fc.pct_of_limit_used)}%`,
-            `${num(fc.month_to_date_kwh)} / ${num(fc.limit_kwh)} kWh`, "actual")
-        + kpi("Running bill", sgd(fc.cost_so_far),
-              `Projected <strong>${sgd(fc.projected_cost)}</strong> at month end`, "forecast")
-        + kpi("Household benchmark", `${num(fc.limit_kwh)} kWh`,
-              `${escapeHtml(h.area)} · ${escapeHtml(h.flat_label)} ${h.limit_is_estimate ? "area average" : "average"}`, "benchmark");
+        kpi("Projected month-end", `${num(fc.projected_kwh)} kWh`,
+            `Likely ${num(lo, 0)}–${num(hi, 0)} · bill <strong>${sgd(fc.projected_cost)}</strong>`, "forecast")
+        + kpi("Chance of going over", `${num(fc.exceed_probability_pct, 0)}%`,
+              fc.estimated_limit_crossing_date
+                ? `Limit reached around ${fmtDate(fc.estimated_limit_crossing_date, false)}`
+                : `Not expected to pass ${num(fc.limit_kwh, 0)} kWh`);
 
       if (!report) { panelEl.innerHTML = ""; return; }
-      if (report.ok === false) { panelEl.innerHTML = `<div class="empty-appliances">${escapeHtml(report.error)}</div>`; return; }
-      panelEl.innerHTML = `
-        <div class="sub-panel-header">
-          <span class="micro-label" style="margin:0;">Appliance share of this month's usage</span>
-          <span>Completed days, up to ${fmtDate(report.as_of, false)}</span>
-        </div>
-        ${report.appliances.ranking.map((a, i) => rankRow(i, a.appliance,
-          `<strong>${num(a.share_of_usage_pct)}% of usage</strong>
-           <span style="color:var(--muted);">(${sgd(a.cost_sgd)} so far)</span>`,
-          a.share_of_usage_pct)).join("")}
-        ${insightsHtml(report.insights)}`;
+      if (report.ok === false) { panelEl.innerHTML = MONTHLY_NOT_READY; return; }
+      panelEl.innerHTML = insightsHtml(report.insights);   // per-category numbers: "Usage breakdown" card
     }
   }
 
+  // "Usage breakdown": one row per category for this page's period (today / this week / this month).
   function renderAppliances() {
-    const hours = daily.hours_elapsed;
-    const apps = [...daily.appliances].sort((a, b) => b.kwh_today - a.kwh_today);
-    const plugCount = apps.filter(a => a.tracked).length;
-    let html = plugCount ? "" :
-      '<div class="empty-appliances">No smart plugs are reporting yet. Connect an ESP32 hub, or add a virtual plug above.</div>';
-    html += apps.map((a, idx) => {
-      const v = a.tracked ? findVplug(a.plug) : null;
-      const on = a.watts_now > 0;
-      const status = !a.tracked ? "estimated" : !a.online ? "Offline" : on ? `${Math.round(a.watts_now)} W now` : "Idle";
-      const expected = a.usual_daily_kwh ? a.usual_daily_kwh * hours / 24 : 0;
-      const vsUsual = expected > 0 ? (a.kwh_today / expected - 1) * 100 : null;
-      const monthKwh = a.tracked ? fc.per_plug_kwh[a.plug] || 0 : null;
-      // plug name mapped onto a model appliance (e.g. "aircon" -> AC): show the mapping
-      const label = a.tracked && a.appliance !== a.plug && a.usual_daily_kwh !== null
-        ?` <span style="font-size:11px;color:var(--muted);">→ ${escapeHtml(a.appliance)}</span>` : "";
-      const usualTag = vsUsual === null
-        ? '<span class="tag neutral">No usual pattern for this plug</span>'
-        : `<span class="tag ${vsUsual > 15 ? "bad" : "good"}">${signed(vsUsual)} vs. usual by now</span>`;
-      const kindTag = !a.tracked ? '<span class="tag neutral">Untracked (estimated)</span>'
-        : v ? '<span class="tag neutral">Virtual plug (this browser)</span>'
-        : '<span class="tag neutral">ESP32 plug</span>';
-      const control = v ? `
-          <button type="button" class="power-switch ${v.on ? "is-on" : "is-off"}" role="switch" aria-checked="${v.on}"
-                  aria-label="${v.on ? "Turn off" : "Turn on"} ${escapeHtml(v.name)}" data-toggle="${escapeHtml(v.name)}"><span></span></button>
-          <span class="switch-label">${v.on ? "On" : "Off"}</span>
-          <button type="button" class="icon-btn" data-remove="${escapeHtml(v.name)}" title="Remove virtual plug"
-                  aria-label="Remove ${escapeHtml(v.name)}">×</button>`
-        : `<span class="switch-label">${a.tracked ? (a.online ? "Online" : "Offline") : "—"}</span>`;
-      return `
-        <div class="app-card">
-          <div class="app-left">
-            <span class="rank-badge">#${idx + 1}</span>
-            <div>
-              <div class="app-name">
-                <span class="status-dot ${on ? "on" : "off"}"></span>
-                <span>${icon(a.appliance)} ${escapeHtml(a.plug || a.appliance)}</span>${label}
-                <span style="font-size:11.5px;color:var(--muted);font-weight:600;">(${status})</span>
-              </div>
-              <div class="app-metrics">
-                Today <strong>${num(a.kwh_today, 3)} kWh</strong> · <strong>${sgd(a.cost_today_sgd)}</strong>
-                ${monthKwh !== null ? ` · This month (measured) <strong>${num(monthKwh, 2)} kWh</strong>` : ""}
-              </div>
-              <div class="bench-tags">${usualTag}${kindTag}</div>
-            </div>
-          </div>
-          <div class="appliance-switch">${control}</div>
-        </div>`;
-    }).join("");
-    $("rankedApplianceList").innerHTML = html;
+    const period = { daily: "today", weekly: "week", monthly: "month" }[timeline];
+    const rows = (daily.usage_by_period || {})[period] || [];
+    const s = HE.sensorsOnline(rows);
+    $("sensorStatus").textContent = `${s.online} of ${s.total} sensors online`;
+    $("rankedApplianceList").innerHTML = HE.usageTable(rows, timeline === "daily" ? "live" : "period", fc.tariff);
   }
 
   // ------------------------------------------------------------------- chart data
@@ -469,7 +365,7 @@
     const yFor = val => pad.top + plotH - (val / maxY) * plotH;
 
     // recessive grid + axis labels
-    ctx.font = `11px ${css("--font")}`;
+    ctx.font = `12px ${css("--font")}`;
     ctx.fillStyle = C.axis;
     ctx.strokeStyle = C.grid;
     ctx.lineWidth = 1;
@@ -486,12 +382,17 @@
     }
     ctx.textAlign = "left";
     ctx.fillText("kWh", 0, pad.top - 14);
-    // x labels: keep the first/last inside the canvas instead of clipping them
+    // x labels: keep the first/last inside the canvas, and skip a label that would overlap the last one
+    let lastRight = -Infinity;
     ds.labels.forEach((lbl, idx) => {
       if (!lbl) return;
-      const x = xFor(idx), half = ctx.measureText(lbl).width / 2;
-      ctx.textAlign = x + half > W ? "right" : "center";
-      ctx.fillText(lbl, x + half > W ? W : x, H - 6);
+      const x = xFor(idx), w = ctx.measureText(lbl).width, half = w / 2;
+      const atEdge = x + half > W;
+      const left = atEdge ? W - w : x - half;
+      if (left < lastRight + 8) return;
+      ctx.textAlign = atEdge ? "right" : "center";
+      ctx.fillText(lbl, atEdge ? W : x, H - 6);
+      lastRight = left + w;
     });
 
     function drawSeries(arr, color, dash) {
@@ -571,21 +472,10 @@
   canvasEl.addEventListener("mouseleave", () => { hoverIndex = null; renderUI(); });
   window.addEventListener("resize", renderUI);
 
-  $("applianceForm").addEventListener("submit", addAppliance);
-  $("rankedApplianceList").addEventListener("click", e => {
-    const t = e.target.closest("[data-toggle],[data-remove]");
-    if (!t) return;
-    if (t.dataset.toggle !== undefined) toggleVplug(t.dataset.toggle);
-    else removeVplug(t.dataset.remove);
-  });
-  $("areaSelect").addEventListener("change", () => fillFlats($("flatSelect").value));
-  $("saveHousehold").addEventListener("click", saveSettings);
 
   // ------------------------------------------------------------------- start
-  loadSettings().catch(console.error);
-  postAllVplugs().then(refreshLive);
+  refreshLive();
   refreshReport();
   setInterval(refreshLive, LIVE_POLL_MS);
   setInterval(refreshReport, REPORT_POLL_MS);
-  setInterval(postAllVplugs, VPLUG_POST_MS);
 })();

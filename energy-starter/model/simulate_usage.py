@@ -60,38 +60,54 @@ def load_limit(area, flat_type):
 LIMIT_KWH, LIMIT_IS_FALLBACK = load_limit(AREA, FLAT_TYPE)
 
 # ----------------------------------------------------------------------------- appliances
+# The household has 3 smart-plug sensors, one per appliance below. Everything else in the home
+# has no sensor: it is modelled per room ("Room 1".."Room N", N from the flat type) and estimated.
 # watts = typical running draw (Fridge = average draw incl. compressor cycling)
 APPLIANCES = {
-    "AC":              {"watts": 1150, "standby_watts": 2,  "max_continuous_h": 8},
-    "Fridge":          {"watts": 50,   "standby_watts": 0,  "max_continuous_h": 24},
-    "TV":              {"watts": 110,  "standby_watts": 15, "max_continuous_h": 6},
-    "Water Heater":    {"watts": 3000, "standby_watts": 0,  "max_continuous_h": 1},
-    "Washing Machine": {"watts": 500,  "standby_watts": 3,  "max_continuous_h": 2},
-    "Fan":             {"watts": 50,   "standby_watts": 0,  "max_continuous_h": 12},
-    "Laptop":          {"watts": 60,   "standby_watts": 2,  "max_continuous_h": 12},
-    "Lights":          {"watts": 80,   "standby_watts": 0,  "max_continuous_h": 14},
+    "Aircon": {"watts": 1150, "standby_watts": 2,  "max_continuous_h": 8},
+    "Fridge": {"watts": 50,   "standby_watts": 0,  "max_continuous_h": 24},
+    "TV":     {"watts": 110,  "standby_watts": 15, "max_continuous_h": 6},
 }
-OTHERS = "Other (kitchen, misc)"   # untracked loads: counted in the total, not a smart plug
+
+# Number of rooms per flat type (HDB naming: an "N-room" flat has N rooms; "1-2 room" -> 2).
+FLAT_ROOMS = {"one_to_two_rm": 2, "three_rm": 3, "four_rm": 4, "five_rm_exec": 5}
 
 # Typical kWh/day for history generation: (weekday, weekend). Invented for the demo.
-DAILY_PROFILE = {
-    "AC":              (3.0, 4.4),
-    "Fridge":          (1.2, 1.2),
-    "TV":              (0.75, 1.1),
-    "Water Heater":    (1.1, 1.4),
-    "Washing Machine": (0.10, 0.45),
-    "Fan":             (0.30, 0.35),
-    "Laptop":          (0.45, 0.25),
-    "Lights":          (0.45, 0.50),
-    OTHERS:            (2.0, 2.4),
+SENSOR_PROFILE = {
+    "Aircon": (3.0, 4.4),
+    "Fridge": (1.2, 1.2),
+    "TV":     (0.75, 1.1),
 }
-NOISE_SD = {"AC": 0.15, "TV": 0.15, "Water Heater": 0.15, "Washing Machine": 0.6, "Fridge": 0.05}
+# Everything without a sensor (water heater, lights, fans, laptop, washer, kitchen, ...), split
+# across the rooms. Room 1 takes the biggest share (living room + kitchen), later rooms less.
+REST_OF_HOME_PROFILE = (4.4, 5.35)
+ROOM_WEIGHTS = [0.34, 0.26, 0.18, 0.12, 0.10]
+
+NOISE_SD = {"Aircon": 0.15, "TV": 0.15, "Fridge": 0.05}   # rooms: default 0.10
 # How each month differs [Sep, Oct, Nov]: Nov is a hotter, heavier month -> the story of the pitch.
 MONTH_FACTOR = {
-    "AC": [1.00, 1.10, 1.45],
-    "TV": [1.00, 1.03, 1.10],
-    "Fan": [1.00, 1.00, 1.15],
+    "Aircon": [1.00, 1.10, 1.45],
+    "TV":     [1.00, 1.03, 1.10],
+    "room":   [1.00, 1.00, 1.03],   # every room (fans run more in a hot month)
 }
+
+
+def room_names(n_rooms):
+    return [f"Room {i}" for i in range(1, n_rooms + 1)]
+
+
+def daily_profile(n_rooms):
+    """(weekday, weekend) kWh/day per category: the 3 sensor appliances, then Room 1..N."""
+    weights = ROOM_WEIGHTS[:n_rooms]
+    total_w = sum(weights)
+    wd, we = REST_OF_HOME_PROFILE
+    prof = dict(SENSOR_PROFILE)
+    for name, w in zip(room_names(n_rooms), weights):
+        prof[name] = (wd * w / total_w, we * w / total_w)
+    return prof
+
+
+N_ROOMS = FLAT_ROOMS[FLAT_TYPE]
 
 
 # ----------------------------------------------------------------------------- helpers
@@ -115,12 +131,14 @@ def mood_for(ratio):
     return "angry"
 
 
-def gen_day(d, month_idx, rng, scale=1.0):
-    """One day of per-appliance kWh for date d. `scale` resizes the household (e.g. per flat type)."""
+def gen_day(d, month_idx, rng, scale=1.0, n_rooms=None):
+    """One day of kWh per category (sensor appliances + rooms) for date d.
+    scale resizes the household (e.g. per flat type); n_rooms defaults to the flat type's."""
     weekend = d.weekday() >= 5
     apps = {}
-    for name, (wd, we) in DAILY_PROFILE.items():
-        v = (we if weekend else wd) * MONTH_FACTOR.get(name, [1, 1, 1])[month_idx]
+    for name, (wd, we) in daily_profile(n_rooms or N_ROOMS).items():
+        factor = MONTH_FACTOR.get(name) or (MONTH_FACTOR["room"] if name not in APPLIANCES else [1, 1, 1])
+        v = (we if weekend else wd) * factor[month_idx]
         v *= max(0.0, 1 + rng.gauss(0, NOISE_SD.get(name, 0.10)))
         apps[name] = v * scale
     total = sum(apps.values())
@@ -128,13 +146,13 @@ def gen_day(d, month_idx, rng, scale=1.0):
             "appliances": {k: r2(v) for k, v in apps.items()}}
 
 
-def build_month(y, m, month_idx, rng, up_to_day=None, scale=1.0):
+def build_month(y, m, month_idx, rng, up_to_day=None, scale=1.0, n_rooms=None):
     n = days_in(y, m) if up_to_day is None else up_to_day
-    return [gen_day(date(y, m, i), month_idx, rng, scale) for i in range(1, n + 1)]
+    return [gen_day(date(y, m, i), month_idx, rng, scale, n_rooms) for i in range(1, n + 1)]
 
 
 def sum_apps(rows):
-    out = {k: 0.0 for k in DAILY_PROFILE}
+    out = {k: 0.0 for k in rows[0]["appliances"]} if rows else {}
     for r in rows:
         for k, v in r["appliances"].items():
             out[k] += v
@@ -142,11 +160,11 @@ def sum_apps(rows):
 
 
 # ----------------------------------------------------------------------------- history + stats
-def build_history(rng, scale=1.0, limit=None):
+def build_history(rng, scale=1.0, limit=None, n_rooms=None):
     limit = LIMIT_KWH if limit is None else limit
     months, daily = [], []
     for idx, (y, m) in enumerate(HISTORY_MONTHS):
-        rows = build_month(y, m, idx, rng, scale=scale)
+        rows = build_month(y, m, idx, rng, scale=scale, n_rooms=n_rooms)
         daily += rows
         kwh = sum(r["kwh"] for r in rows)
         months.append({"month": f"{y}-{m:02d}", "days": len(rows), "kwh": r2(kwh),
@@ -257,7 +275,7 @@ def weekly_report(day, current_all, hist_months, history_daily, patterns, y, m, 
     for name in sorted(mtd_app, key=lambda k: -mtd_app[k]):
         usual_wk = hist_totals[name] / hist_weeks
         rank.append({
-            "appliance": name, "tracked": name != OTHERS,
+            "appliance": name, "tracked": name in APPLIANCES,
             "kwh_this_week": r2(wk_app[name]), "usual_weekly_kwh": r2(usual_wk),
             "vs_usual_pct": r2((wk_app[name] / usual_wk - 1) * 100),
             "kwh_month_to_date": r2(mtd_app[name]),
@@ -341,7 +359,7 @@ def monthly_summary(rows, hist_months, patterns, reports, y, m, limit=None):
     for name in sorted(apps, key=lambda k: -apps[k]):
         daily = apps[name] / n
         ranking.append({
-            "appliance": name, "tracked": name != OTHERS, "kwh": r2(apps[name]),
+            "appliance": name, "tracked": name in APPLIANCES, "kwh": r2(apps[name]),
             "share_of_usage_pct": r2(apps[name] / total * 100),
             "cost_sgd": r2(apps[name] * TARIFF_SGD_PER_KWH),
             "avg_daily_kwh": r2(daily),
@@ -349,7 +367,7 @@ def monthly_summary(rows, hist_months, patterns, reports, y, m, limit=None):
             "extra_kwh_vs_previous_2_months": r2((daily - prev_daily[name]) * n),
         })
     tracked = [a for a in ranking if a["tracked"]]
-    biggest_rise = max(tracked, key=lambda a: a["extra_kwh_vs_previous_2_months"])
+    biggest_rise = max(ranking, key=lambda a: a["extra_kwh_vs_previous_2_months"])
 
     weeks = []
     for i in range(0, n, 7):
@@ -424,29 +442,22 @@ def monthly_summary(rows, hist_months, patterns, reports, y, m, limit=None):
 LIVE_SCENARIOS = [
     {"id": "normal_day", "day": 15,
      "description": "Ordinary day, usage in line with history. Mood stays where the monthly trend puts it.",
-     "events": [[0, "Fridge", "on"], [420, "Water Heater", "on"], [444, "Water Heater", "off"],
-                [540, "Laptop", "on"], [1020, "Laptop", "off"], [1080, "Lights", "on"],
-                [1110, "TV", "on"], [1200, "AC", "on"], [1290, "TV", "off"], [1380, "AC", "off"],
-                [1410, "Lights", "off"]]},
+     "events": [[0, "Fridge", "on"], [1110, "TV", "on"], [1200, "Aircon", "on"],
+                [1290, "TV", "off"], [1380, "Aircon", "off"]]},
     {"id": "ac_left_on_overnight", "day": 15,
-     "description": "AC is left running all night -> 'left on' alert and projection jumps.",
-     "events": [[0, "Fridge", "on"], [0, "AC", "on"], [420, "Water Heater", "on"],
-                [444, "Water Heater", "off"], [1080, "Lights", "on"], [1110, "TV", "on"],
-                [1290, "TV", "off"], [1380, "Lights", "off"]]},
+     "description": "Aircon is left running all night -> 'left on' alert and projection jumps.",
+     "events": [[0, "Fridge", "on"], [0, "Aircon", "on"], [1110, "TV", "on"], [1290, "TV", "off"]]},
     {"id": "tv_standby_waste", "day": 15,
      "description": "TV 'off' but on standby all day: small waste visible at appliance level.",
      "events": [[0, "Fridge", "on"], [0, "TV", "standby"], [1080, "TV", "on"], [1260, "TV", "standby"]]},
     {"id": "early_warning", "day": 10,
-     "description": "Early in the month, a heavy day (AC 1400 W + water heater) pushes the projection up.",
-     "events": [[0, "Fridge", "on"], [600, "AC", "on", 1400], [1000, "Water Heater", "on"],
-                [1030, "Water Heater", "off"], [1080, "TV", "on"], [1380, "TV", "off"]]},
+     "description": "Early in the month, a heavy day (Aircon at 1400 W from 10am) pushes the projection up.",
+     "events": [[0, "Fridge", "on"], [600, "Aircon", "on", 1400], [1080, "TV", "on"], [1380, "TV", "off"]]},
     {"id": "cross_the_limit", "day": 29,
      "description": "Near the end of the month, already close to the limit. A hot evening pushes the "
                     "household over -> buzzer + red LED.",
-     "events": [[0, "Fridge", "on"], [420, "Water Heater", "on"], [444, "Water Heater", "off"],
-                [600, "Washing Machine", "on"], [720, "Washing Machine", "off"],
-                [780, "AC", "on", 1500], [1080, "TV", "on"], [1200, "Water Heater", "on"],
-                [1230, "Water Heater", "off"], [1380, "TV", "off"]]},
+     "events": [[0, "Fridge", "on"], [780, "Aircon", "on", 1500], [1080, "TV", "on"],
+                [1380, "TV", "off"]]},
 ]
 
 
@@ -543,8 +554,9 @@ def main():
 
     month_summary = monthly_summary(current_all, hist_months, patterns, reports, y, m)
 
-    others_daily = sum_apps(hist_daily)[OTHERS] / len(hist_daily)
-    background_w = others_daily / 24 * 1000
+    hist_apps = sum_apps(hist_daily)
+    rooms_daily = sum(hist_apps[r] for r in room_names(N_ROOMS)) / len(hist_daily)
+    background_w = rooms_daily / 24 * 1000   # rooms have no sensor: estimated as a steady draw
     live = [simulate_live(sc, current_all, patterns, background_w, y, m) for sc in LIVE_SCENARIOS]
 
     data = {
@@ -563,6 +575,8 @@ def main():
                                  "after 14 days). Probability of exceeding the limit uses the day-to-day variability "
                                  "seen in history."),
             "data_note": "History and appliance usage are SYNTHETIC (seeded), not real household data.",
+            "sensors": list(APPLIANCES), "rooms": room_names(N_ROOMS),
+            "sensor_note": "3 smart-plug sensors (Aircon, Fridge, TV); the rest of the home is modelled per room.",
             "tariff_note": "31.16 c/kWh = SP Group Q4 2026 regulated tariff incl. 9% GST, applied to all months.",
             "monthly_summary_note": "Built from the full simulated month (as if the month had ended); live_scenarios are what-if days.",
             "live_background_watts": round(background_w),

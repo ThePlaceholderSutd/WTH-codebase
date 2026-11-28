@@ -4,7 +4,7 @@
  * (static/dashboard.js). Needs static/common.js (window.HE) and the shared styles in static/app.css.
  *
  * Every number comes from the weekly report "as of" the last completed week, so the card is
- * consistent with itself (it can differ from the live forecast in the banner above it).
+ * consistent with itself (it can differ from the live forecast elsewhere on the page).
  */
 (function () {
   "use strict";
@@ -14,6 +14,8 @@
   if (!card) return;
 
   let report = null, error = null;
+  // plain-language states (no raw server errors in the UI)
+  const NOT_READY = "The prediction appears after the first full week of the month. Check back after Sunday.";
 
   // ---------- rendering
   const box = (label, value, note, tone) => `
@@ -34,7 +36,6 @@
             p.estimated_limit_crossing_date ? `Expected to cross ${fmtDate(p.estimated_limit_crossing_date, false)}` : "Not expected to cross")}
       ${box("Projected bill", sgd(b.projected_sgd),
             `${up ? "▲" : "▼"} ${signed(b.change_vs_last_month_pct)} vs last month (${sgd(b.last_month_sgd)})`)}
-      ${box("Used so far", `${num(w.month_to_date_kwh)} kWh`, `${w.days_of_data} days of data this month`)}
     </div>`;
   }
 
@@ -62,18 +63,18 @@
 
   function render() {
     const head = sub => `<div class="card-head"><div>
-        <div class="section-title">Model prediction</div>
-        <div class="section-sub">${sub}</div></div></div>`;
+        <h2 class="section-title">Model prediction</h2>
+        <p class="section-sub">${sub}</p></div></div>`;
     if (error || !report) {
-      card.innerHTML = head("Learned from your last 2 months of usage")
-        + `<div class="empty-appliances">${esc(error || "Not enough data yet.")}</div>`;
+      card.innerHTML = head("Learned from your last 2 months of usage.")
+        + `<div class="empty-appliances">${esc(error || NOT_READY)}</div>`;
       return;
     }
     const w = report;
     card.innerHTML = head(`Learned from your last 2 months of usage · limit ${num(w.limit_kwh)} kWh · as of week ${esc(w.week)} (${fmtDate(w.report_date, false)})`)
       + kpis(w)
       + ((w.insights || []).length ? `<div class="sub-panel-header"><span class="micro-label" style="margin:0;">What to know</span></div>
-         ${w.insights.map(t => `<div class="mini-row" style="display:block;">💡 ${esc(t)}</div>`).join("")}` : "")
+         ${HE.insights(w.insights)}` : "")
       + ranking(w);
   }
 
@@ -82,9 +83,9 @@
     try {
       const w = await getJSON("/api/report/weekly");
       report = w.ok !== false && w.prediction ? w : null;
-      error = report ? null : (w.error || "No completed week yet.");
+      error = report ? null : NOT_READY;
     } catch (e) {
-      error = "Could not reach the server for model data.";
+      error = "Can't reach the hub, so the prediction can't update. It will refresh when the hub is back.";
     }
     render();
   }

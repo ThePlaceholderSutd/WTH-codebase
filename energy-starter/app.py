@@ -13,7 +13,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 
 from model import engine
 
@@ -56,8 +56,14 @@ def current_household():
 
 
 # ----------------------------------------------------------------------------- readings
+# The household has 3 sensors (Aircon, Fridge, TV). Readings from any other plug name are still
+# stored, but the dashboards and the model only use plugs that map to one of those sensors.
+def is_sensor(plug):
+    return engine.plug_to_appliance(plug) is not None
+
+
 def latest_rows():
-    """Most recent reading for each plug, with an online flag."""
+    """Most recent reading for each sensor plug, with an online flag."""
     with db() as con:
         rows = con.execute(
             "SELECT r.plug, r.watts, r.ts FROM readings r "
@@ -65,7 +71,7 @@ def latest_rows():
             "ON r.plug = m.plug AND r.ts = m.ts ORDER BY r.plug"
         ).fetchall()
     now = time.time()
-    return [{**dict(r), "online": now - r["ts"] < ONLINE_S} for r in rows]
+    return [{**dict(r), "online": now - r["ts"] < ONLINE_S} for r in rows if is_sensor(r["plug"])]
 
 
 def integrate_kwh(rows, bucket=lambda plug, ts: plug):
@@ -85,9 +91,10 @@ def integrate_kwh(rows, bucket=lambda plug, ts: plug):
 
 def rows_since(start):
     with db() as con:
-        return con.execute(
+        rows = con.execute(
             "SELECT plug, watts, ts FROM readings WHERE ts >= ? ORDER BY ts", (start.timestamp(),)
         ).fetchall()
+    return [r for r in rows if is_sensor(r["plug"])]
 
 
 def kwh_since(start):
@@ -113,16 +120,29 @@ def live_state():
 
 
 # ----------------------------------------------------------------------------- pages
+def dashboard(template, page):
+    """Dashboards need a household (area + flat type) first: until then, send people to Settings."""
+    if saved_settings() is None:
+        return redirect(url_for("settings_page"))
+    return render_template(template, page=page)
+
+
 @app.get("/")
 def index():
-    return render_template("index.html", page="overview")
+    return dashboard("index.html", "overview")
+
+
+@app.get("/settings")
+def settings_page():
+    """Household settings: planning area + flat type set the monthly limit and the rooms."""
+    return render_template("settings.html", page="settings", first_run=saved_settings() is None)
 
 
 # Daily/weekly/monthly dashboards share templates/period.html; `page` picks the view.
 # All pages extend templates/base.html (shared header, nav and static/app.css).
 # The .html aliases keep old links (e.g. /weekly.html) working.
 for _page in ("daily", "weekly", "monthly"):
-    _view = (lambda p: lambda: render_template("period.html", page=p))(_page)
+    _view = (lambda p: lambda: dashboard("period.html", p))(_page)
     app.add_url_rule(f"/{_page}", f"{_page}_page", _view)
     app.add_url_rule(f"/{_page}.html", f"{_page}_file", _view)
 

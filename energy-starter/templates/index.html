@@ -1,44 +1,18 @@
-{# Overview: live snapshot + first-visit household setup. Uses the shared base, styles and helpers. #}
+{# Overview (page pattern 4, Dashboard): read-only glance. Heading, one sentence, KPI strip (3 tiles),
+   primary chart (limit meter), supporting list (usage breakdown). Settings live on /settings. #}
 {% extends "base.html" %}
 {% block title %}Overview{% endblock %}
 
 {% block content %}
-  <!-- First-visit setup: area + flat type sets the monthly limit (from model/baselines.json) -->
-  <div class="modal" id="setup" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
-    <div class="modal-card">
-      <h2 id="setupTitle">Set up your home</h2>
-      <div class="section-sub">Your monthly limit is the average usage for your flat type in your area.</div>
-      <label class="field">Planning area<select id="area"></select></label>
-      <label class="field">Flat type<select id="flat"></select></label>
-      <div class="note" id="limit-preview"></div>
-      <div class="modal-actions">
-        <button class="btn secondary" id="setup-cancel" type="button">Cancel</button>
-        <button class="btn" id="setup-save" type="button">Save</button>
-      </div>
-    </div>
-  </div>
-
   <div class="page-head">
     <div>
       <h1>Overview</h1>
-      <div class="page-sub">What your home is drawing right now, and where the month is heading</div>
+      <p class="page-sub">What your home is drawing right now, and where the month is heading.</p>
     </div>
-    <div class="household-line"><span id="householdLine">–</span><button type="button" id="change-home">Change</button></div>
+    <div class="household-line"><span id="householdLine">–</span><a href="{{ url_for('settings_page') }}">Change home</a></div>
   </div>
 
-  <!-- Status: mood sprite + forecast summary -->
-  <div id="spriteBanner" class="sprite-banner">
-    <div class="sprite-frame" id="spriteFrame"></div>
-    <div>
-      <div class="banner-title">
-        <span id="bannerHeadline">Loading forecast…</span>
-        <span id="bannerPill" class="mood-pill">–</span>
-      </div>
-      <div id="bannerMessage" class="banner-desc">Fetching the forecast from the hub…</div>
-    </div>
-  </div>
-
-  <!-- Headline numbers -->
+  <!-- KPI strip -->
   <div class="hero-grid">
     <div class="hero-card">
       <div>
@@ -64,12 +38,12 @@
   </div>
 
   <div class="grid-2 stack">
-    <!-- Monthly limit meter -->
-    <section class="card">
+    <!-- Primary chart: monthly limit meter -->
+    <section class="card" aria-labelledby="limitHeading">
       <div class="card-head">
         <div>
-          <div class="section-title">Monthly limit</div>
-          <div class="section-sub" id="limit-sub">–</div>
+          <h2 class="section-title" id="limitHeading">Monthly limit</h2>
+          <p class="section-sub" id="limit-sub">–</p>
         </div>
       </div>
       <div class="legend-bar">
@@ -83,111 +57,53 @@
         <div class="meter-limit" id="limit-line"><span id="limit-label">Limit</span></div>
       </div>
       <div class="meter-scale"><span>0 kWh</span><span id="scale-max">–</span></div>
-      <div class="meter-stats">
-        <div class="kpi-box">
-          <div class="kpi-lbl"><span class="dot actual"></span>Used</div>
-          <div class="kpi-val" id="stat-used">–</div>
-          <div class="kpi-note" id="stat-used-note">–</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-lbl"><span class="dot forecast"></span>Projected</div>
-          <div class="kpi-val" id="stat-proj">–</div>
-          <div class="kpi-note" id="stat-proj-note">–</div>
-        </div>
-        <div class="kpi-box">
-          <div class="kpi-lbl">Chance over</div>
-          <div class="kpi-val" id="stat-risk">–</div>
-          <div class="kpi-note" id="stat-risk-note">–</div>
-        </div>
-      </div>
+      <dl class="meter-facts">
+        <div><dt><span class="dot actual" aria-hidden="true"></span>Used</dt><dd id="fact-used">–</dd></div>
+        <div><dt><span class="dot forecast" aria-hidden="true"></span>Projected</dt><dd id="fact-proj">–</dd></div>
+        <div><dt>Risk</dt><dd id="fact-risk">–</dd></div>
+      </dl>
     </section>
 
-    <!-- Live power by appliance -->
-    <section class="card">
+    <!-- Supporting list: usage breakdown, live -->
+    <section class="card" aria-labelledby="liveHeading">
       <div class="card-head">
         <div>
-          <div class="section-title">Live power by appliance</div>
-          <div class="section-sub">Watts now, ranked · kWh used today</div>
+          <h2 class="section-title" id="liveHeading">Live power breakdown</h2>
+          <p class="section-sub">Watts now and kWh used today.</p>
         </div>
-        <span class="pill" id="plug-count">–</span>
+        <span class="meta" id="plug-count"></span>
       </div>
       <div id="plugs"></div>
     </section>
   </div>
 
-  <p class="footnote">History before today is simulated (2-month synthetic household); today uses live plug readings. See the <a href="{{ url_for('daily_page') }}">Daily</a>, <a href="{{ url_for('weekly_page') }}">Weekly</a> and <a href="{{ url_for('monthly_page') }}">Monthly</a> dashboards for detail.</p>
+  <p class="footnote">History before today is simulated (a 2-month synthetic household); today uses live sensor readings. Daily, Weekly and Monthly have the detail.</p>
 {% endblock %}
 
 {% block scripts %}
 <script>
 (() => {
   "use strict";
-  const { $, escapeHtml: esc, num, sgd, signed, icon, getJSON } = window.HE;
+  const { $, num, sgd, signed, getJSON } = window.HE;
 
-  // ---------------------------------------------------------------- setup
-  let options = null;
-
-  async function openSetup(required) {
-    const s = await getJSON("/api/settings");
-    options = s.options;
-    $("area").innerHTML = options.areas.map(a => `<option value="${esc(a.area)}">${esc(a.area)}</option>`).join("");
-    if (s.household) $("area").value = s.household.area;
-    fillFlats(s.household ? s.household.flat_type : "four_rm");
-    $("setup-cancel").style.display = required ? "none" : "";
-    $("setup").classList.add("show");
-  }
-
-  function fillFlats(selected) {
-    const area = options.areas.find(a => a.area === $("area").value);
-    $("flat").innerHTML = Object.entries(options.flat_types).map(([k, label]) =>
-      `<option value="${k}">${label}${area.flat_kwh[k] ? "" : " (estimate)"}</option>`).join("");
-    if (selected) $("flat").value = selected;
-    previewLimit();
-  }
-
-  function previewLimit() {
-    const area = options.areas.find(a => a.area === $("area").value);
-    const v = area.flat_kwh[$("flat").value];
-    $("limit-preview").textContent = v
-      ? `Monthly limit: ${v} kWh`
-      : `No data for this flat type here, so we'll use the area average (${area.avg_kwh} kWh).`;
-  }
-
-  $("area").addEventListener("change", () => fillFlats($("flat").value));
-  $("flat").addEventListener("change", previewLimit);
-  $("setup-cancel").addEventListener("click", () => $("setup").classList.remove("show"));
-  $("change-home").addEventListener("click", () => openSetup(false));
-  $("setup-save").addEventListener("click", async () => {
-    const r = await fetch("/api/settings", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ area: $("area").value, flat_type: $("flat").value })
-    });
-    if (r.ok) { $("setup").classList.remove("show"); refresh(); }
-  });
-
-  // ---------------------------------------------------------------- dashboard
   async function refresh() {
-    let latest, fc;
+    let daily, fc;
     try {
-      [latest, fc] = await Promise.all([getJSON("/api/latest"), getJSON("/api/forecast")]);
+      [daily, fc] = await Promise.all([getJSON("/api/report/daily"), getJSON("/api/forecast")]);
     } catch (e) {
       console.error(e);
-      HE.setConnection("Server unreachable", "down");
+      HE.setConnection(HE.SERVER_DOWN, "down");
       return;
     }
-    if (fc.needs_setup && !$("setup").classList.contains("show")) openSetup(true);
-
-    const live = latest.filter(p => p.online);
-    HE.setConnection(latest.length
-      ? `Live · ${live.length} of ${latest.length} plug${latest.length === 1 ? "" : "s"} online`
-      : "Live · no plugs reporting yet", live.length ? "live" : "wait");
+    const rows = daily.usage_by_period.today;
+    const s = HE.sensorsOnline(rows);
+    HE.setConnection(`${s.online} of ${s.total} sensors online`, s.online ? "live" : "wait");
     HE.householdLine(fc.household);
-    HE.renderBanner(fc);
 
-    // hero tiles
-    const total = live.reduce((s, p) => s + p.watts, 0);
-    $("total-w").innerHTML = `${Math.round(total).toLocaleString()}<span class="hero-unit">W</span>`;
-    $("per-hour").innerHTML = `<strong>${sgd(fc.running_cost_per_hour)}</strong>/hour incl. ~${fc.background_watts} W untracked`;
+    // KPI strip
+    const sensorWatts = rows.filter(r => r.kind === "sensor" && r.online).reduce((t, r) => t + r.watts_now, 0);
+    $("total-w").innerHTML = `${Math.round(sensorWatts).toLocaleString()}<span class="hero-unit">W</span>`;
+    $("per-hour").innerHTML = `<strong>${sgd(fc.running_cost_per_hour)}</strong>/hour, incl. ~${fc.background_watts} W estimated for the rooms`;
     $("cost-so-far").textContent = sgd(fc.cost_so_far);
     $("kwh-so-far").innerHTML = `<strong>${num(fc.month_to_date_kwh)} kWh</strong> · today ${num(fc.today_kwh, 2)} kWh`;
     $("projected").textContent = sgd(fc.projected_cost);
@@ -208,40 +124,16 @@
       `Used ${num(fc.month_to_date_kwh, 0)} kWh, projected ${num(fc.projected_kwh, 0)} kWh, limit ${num(fc.limit_kwh, 0)} kWh`);
     const left = fc.limit_kwh - fc.month_to_date_kwh;
     $("limit-sub").textContent = fc.over_limit
-      ? `You're ${num(-left, 0)} kWh over this month's limit.`
-      : `${num(left, 0)} kWh left before you hit your limit.`;
+      ? `${num(-left, 0)} kWh over this month's limit.`
+      : `${num(left, 0)} kWh left before you reach your limit.`;
+    $("fact-used").textContent = `${num(fc.month_to_date_kwh, 0)} kWh, ${num(fc.pct_of_limit_used, 0)}% of your limit`;
+    $("fact-proj").textContent = `${num(fc.projected_kwh, 0)} kWh by month end (likely ${num(fc.range_80pct_kwh[0], 0)}–${num(fc.range_80pct_kwh[1], 0)})`;
+    $("fact-risk").textContent = `${num(fc.exceed_probability_pct, 0)}% chance of going over`
+      + (fc.estimated_limit_crossing_date ? `, around ${HE.fmtDate(fc.estimated_limit_crossing_date, false)}` : "");
 
-    $("stat-used").textContent = `${num(fc.month_to_date_kwh, 0)} kWh`;
-    $("stat-used-note").textContent = `${num(fc.pct_of_limit_used, 0)}% of limit`;
-    $("stat-proj").textContent = `${num(fc.projected_kwh, 0)} kWh`;
-    $("stat-proj-note").textContent = `Likely ${num(fc.range_80pct_kwh[0], 0)}–${num(fc.range_80pct_kwh[1], 0)}`;
-    $("stat-risk").textContent = `${num(fc.exceed_probability_pct, 0)}%`;
-    $("stat-risk-note").textContent = fc.estimated_limit_crossing_date
-      ? `Limit reached ~${HE.fmtDate(fc.estimated_limit_crossing_date, false)}`
-      : "Limit not reached this month";
-
-    // live power, ranked
-    $("plug-count").textContent = `${live.length} of ${latest.length} online`;
-    const ranked = [...latest].sort((a, b) => (b.online ? b.watts : -1) - (a.online ? a.watts : -1));
-    const maxW = Math.max(...ranked.map(p => p.online ? p.watts : 0), 1);
-    $("plugs").innerHTML = ranked.map(p => {
-      const w = p.online ? p.watts : 0;
-      return `
-        <div class="mini-row" style="display:block;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span style="display:flex;align-items:center;gap:7px;">
-              <span class="status-dot ${p.online && w > 0 ? "on" : "off"}"></span>
-              <strong>${icon(p.plug)} ${esc(p.plug)}</strong>
-              <span class="pill${p.online ? " on" : ""}">${p.online ? "online" : "offline"}</span>
-            </span>
-            <span style="font-variant-numeric:tabular-nums;">
-              <strong>${p.online ? `${num(w, 0)} W` : "–"}</strong>
-              <span style="color:var(--muted);margin-left:8px;">${num(fc.per_plug_kwh_today[p.plug] ?? 0, 3)} kWh</span>
-            </span>
-          </div>
-          <div class="bar-track"><div class="bar-fill" style="width:${w / maxW * 100}%;"></div></div>
-        </div>`;
-    }).join("") || '<div class="empty-appliances">No smart plugs are reporting yet. Connect an ESP32 hub, or add a virtual plug on the <a href="/daily">Daily</a> page.</div>';
+    // supporting list
+    $("plug-count").textContent = `${s.online} of ${s.total} sensors online`;
+    $("plugs").innerHTML = HE.usageTable(rows, "overview", fc.tariff);
   }
 
   refresh();

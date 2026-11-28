@@ -75,7 +75,7 @@ def load(db_path=DEFAULT_DB, today=None):
         by_day.setdefault(day, {})[plug] = kwh
     all_rows = []
     for day in sorted(by_day):
-        apps = {k: sim.r2(by_day[day].get(k, 0.0)) for k in sim.DAILY_PROFILE}
+        apps = {k: sim.r2(by_day[day].get(k, 0.0)) for k in sim.daily_profile(sim.N_ROOMS)}
         d = date.fromisoformat(day)
         all_rows.append({"date": day, "dow": d.weekday(), "kwh": sim.r2(sum(apps.values())),
                          "appliances": apps})

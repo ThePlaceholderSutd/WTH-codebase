@@ -29,11 +29,11 @@ FLAT_TYPES = {
 # The household the synthetic profile in simulate_usage.py was tuned for. Other choices are scaled to it.
 REFERENCE_HOUSEHOLD = ("PUNGGOL", "four_rm")
 
+# Plug names the 3 sensors may report under -> model appliance.
 _ALIASES = {
-    "aircon": "AC", "airconditioner": "AC", "television": "TV", "tv": "TV",
-    "waterheater": "Water Heater", "heater": "Water Heater",
-    "washer": "Washing Machine", "washingmachine": "Washing Machine",
-    "light": "Lights", "lamp": "Lights", "fridge": "Fridge", "refrigerator": "Fridge",
+    "ac": "Aircon", "aircon": "Aircon", "airconditioner": "Aircon", "aircondition": "Aircon",
+    "television": "TV", "tv": "TV",
+    "fridge": "Fridge", "refrigerator": "Fridge",
 }
 
 
@@ -45,9 +45,9 @@ _APPLIANCE_BY_NORM = {_norm(k): k for k in sim.APPLIANCES}
 
 
 def plug_to_appliance(plug):
-    """Map a plug name ('water_heater', 'AC', 'aircon') to a model appliance key, else OTHERS."""
+    """Map a plug name ('AC', 'aircon', 'fridge') to one of the 3 sensor appliances, else None."""
     n = _norm(plug)
-    return _APPLIANCE_BY_NORM.get(n) or _ALIASES.get(n) or sim.OTHERS
+    return _APPLIANCE_BY_NORM.get(n) or _ALIASES.get(n)
 
 
 # ----------------------------------------------------------------------------- setup options
@@ -68,7 +68,8 @@ def options():
             flats[key] = v if isinstance(v, (int, float)) and v > 0 else None
         areas.append({"area": row["planning_area"], "region": row["region"],
                       "avg_kwh": row["total_avg_kwh"], "flat_kwh": flats})
-    return {"areas": areas, "flat_types": FLAT_TYPES}
+    return {"areas": areas, "flat_types": FLAT_TYPES,
+            "flat_rooms": sim.FLAT_ROOMS, "sensors": list(sim.APPLIANCES)}
 
 
 def is_valid(area, flat_type):
@@ -86,24 +87,34 @@ def household(area, flat_type):
     scale = limit / sim.load_limit(*REFERENCE_HOUSEHOLD)[0]
     y, m = sim.CURRENT_MONTH
 
+    # 3 sensor appliances (Aircon, Fridge, TV) + one category per room of this flat type.
+    n_rooms = sim.FLAT_ROOMS[flat_type]
+    rooms = sim.room_names(n_rooms)
+
     # Same seed and call order as sim.main(), so the reference household matches simulation.json.
     rng = random.Random(sim.SEED)
-    hist_months, hist_daily = sim.build_history(rng, scale=scale, limit=limit)
+    hist_months, hist_daily = sim.build_history(rng, scale=scale, limit=limit, n_rooms=n_rooms)
     patterns = sim.learn_patterns(hist_daily)
     current_all = sim.build_month(y, m, len(sim.HISTORY_MONTHS), rng,
-                                  up_to_day=min(sim.days_in(y, m), sim.TODAY_DAY + 3), scale=scale)
-    others_daily = sim.sum_apps(hist_daily)[sim.OTHERS] / len(hist_daily)
+                                  up_to_day=min(sim.days_in(y, m), sim.TODAY_DAY + 3),
+                                  scale=scale, n_rooms=n_rooms)
+    # Rooms have no sensor: today's room usage is estimated from their historical daily average.
+    hist_apps = sim.sum_apps(hist_daily)
+    room_daily = {r: hist_apps[r] / len(hist_daily) for r in rooms}
+    rest_daily = sum(room_daily.values())
     return SimpleNamespace(
         area=area, flat_type=flat_type, limit=limit, limit_is_estimate=fallback, scale=scale,
         year=y, month=m, n_days=sim.days_in(y, m), today=date(y, m, sim.TODAY_DAY),
         hist_months=hist_months, hist_daily=hist_daily, patterns=patterns,
         current_all=current_all, completed=current_all[:sim.TODAY_DAY - 1],
-        others_daily_kwh=others_daily, background_w=others_daily / 24 * 1000,
+        rooms=rooms, room_daily_kwh=room_daily,
+        others_daily_kwh=rest_daily, background_w=rest_daily / 24 * 1000,
     )
 
 
 def describe(hh):
     return {"area": hh.area, "flat_type": hh.flat_type, "flat_label": FLAT_TYPES[hh.flat_type],
+            "sensors": list(sim.APPLIANCES), "rooms": hh.rooms,
             "limit_kwh": hh.limit, "limit_is_estimate": hh.limit_is_estimate,
             "today": hh.today.isoformat(), "synthetic_history": True}
 
@@ -228,6 +239,38 @@ def live_forecast(hh, plug_kwh_today, live_watts, now):
 
 
 # ----------------------------------------------------------------------------- reports
+def _usage_by_period(hh, appliances, frac):
+    """kWh per category (3 sensors + rooms) for today, this week (Mon-today) and this month so far,
+    with the usual kWh for the same span (historical daily average x days, today pro-rated).
+
+    Completed days come from the model's daily rows; today comes from `appliances` (the live plug
+    readings for sensors, the estimate for rooms)."""
+    hist_days = len(hh.hist_daily)
+    usual_daily = {c: v / hist_days for c, v in sim.sum_apps(hh.hist_daily).items()}
+    today = {c: 0.0 for c in usual_daily}
+    status = {c: {"online": False, "watts_now": 0.0} for c in usual_daily}
+    for a in appliances:
+        c = a["appliance"]
+        if c not in today:
+            continue
+        today[c] += a["kwh_today"]
+        status[c]["online"] = status[c]["online"] or a["online"]
+        status[c]["watts_now"] += a["watts_now"] if a["online"] else 0.0
+
+    monday = hh.today.day - hh.today.weekday()
+    spans = {"today": [], "week": [r for r in hh.completed if int(r["date"][8:]) >= monday], "month": hh.completed}
+    out = {}
+    for period, rows in spans.items():
+        done = sim.sum_apps(rows) if rows else {}
+        out[period] = [{
+            "category": c, "kind": "sensor" if c in sim.APPLIANCES else "room",
+            "online": status[c]["online"], "watts_now": round(status[c]["watts_now"], 1),
+            "kwh": round(done.get(c, 0.0) + today[c], 3),
+            "usual_kwh": round(usual_daily[c] * (len(rows) + frac), 3),
+        } for c in usual_daily]
+    return out
+
+
 def daily_report(hh, plug_kwh_today, live_watts, online, now, hourly_tracked=None):
     """Today so far (real readings) vs what is usual for this weekday, plus the last 7 completed days.
 
@@ -248,22 +291,35 @@ def daily_report(hh, plug_kwh_today, live_watts, online, now, hourly_tracked=Non
     hist_days = len(hh.hist_daily)
     hist_apps = sim.sum_apps(hh.hist_daily)
     plugs = sorted(set(plug_kwh_today) | set(online), key=lambda p: -plug_kwh_today.get(p, 0))
-    appliances = []
+    appliances, reporting = [], set()
+    # the 3 sensor appliances, from the plugs that report (plug names mapped via plug_to_appliance)
     for p in plugs:
         app = plug_to_appliance(p)
         kwh = plug_kwh_today.get(p, 0.0)
+        reporting.add(app)
         appliances.append({
-            "plug": p, "appliance": app, "tracked": True,
+            "plug": p, "appliance": app or p, "tracked": True,
             "kwh_today": round(kwh, 3), "cost_today_sgd": r2(kwh * TARIFF),
             "watts_now": round(live_watts.get(p, 0.0), 1), "online": p in online,
-            "usual_daily_kwh": r2(hist_apps[app] / hist_days) if app != sim.OTHERS else None,
+            "usual_daily_kwh": r2(hist_apps[app] / hist_days) if app else None,
         })
-    appliances.append({
-        "plug": None, "appliance": sim.OTHERS, "tracked": False,
-        "kwh_today": round(background, 3), "cost_today_sgd": r2(background * TARIFF),
-        "watts_now": round(hh.background_w, 1), "online": True,
-        "usual_daily_kwh": r2(hh.others_daily_kwh),
-    })
+    # a sensor whose plug has not reported today is still listed, as offline
+    for app in sim.APPLIANCES:
+        if app not in reporting:
+            appliances.append({
+                "plug": app, "appliance": app, "tracked": True,
+                "kwh_today": 0.0, "cost_today_sgd": 0.0, "watts_now": 0.0, "online": False,
+                "usual_daily_kwh": r2(hist_apps[app] / hist_days),
+            })
+    # rooms have no sensor: estimated at their usual daily kWh, spread evenly over the day
+    for room in hh.rooms:
+        usual = hh.room_daily_kwh[room]
+        appliances.append({
+            "plug": None, "appliance": room, "tracked": False,
+            "kwh_today": round(usual * frac, 3), "cost_today_sgd": r2(usual * frac * TARIFF),
+            "watts_now": round(usual / 24 * 1000, 1), "online": True,
+            "usual_daily_kwh": r2(usual),
+        })
 
     insights = [f"Today so far: {kwh_today:.2f} kWh (S${kwh_today * TARIFF:.2f}), "
                 f"{abs(pct):.0f}% {'above' if pct >= 0 else 'below'} a usual "
@@ -289,6 +345,7 @@ def daily_report(hh, plug_kwh_today, live_watts, online, now, hourly_tracked=Non
         "usual_kwh_by_now": round(usual_now, 3),
         "vs_usual_pct": r2(pct), "status": _status(pct),
         "appliances": appliances,
+        "usage_by_period": _usage_by_period(hh, appliances, frac),
         "hourly": hourly,
         "last_7_days": [_day_check(r, hh.patterns) for r in hh.completed[-7:]],
         "insights": insights,
