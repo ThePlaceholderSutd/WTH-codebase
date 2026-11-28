@@ -5,6 +5,12 @@
   "weekly":  ("Weekly",  "This week so far, plus the model's forecast to Sunday"),
   "monthly": ("Monthly", "This month day by day, against your household limit"),
 }[page] %}
+{# hero tiles: (period, limit label) — today / this week use a pro-rated share of the monthly limit #}
+{% set hero = {
+  "daily":   ("today",      "Daily budget"),
+  "weekly":  ("this week",  "Weekly budget"),
+  "monthly": ("this month", "Monthly limit"),
+}[page] %}
 {% block title %}{{ heading[0] }}{% endblock %}
 
 {% block content %}
@@ -32,7 +38,7 @@
   <div class="hero-grid">
     <div class="hero-card">
       <div>
-        <div class="micro-label">Used so far this month</div>
+        <div class="micro-label">Used so far {{ hero[0] }}</div>
         <div id="heroTotalKwh" class="hero-kwh">–</div>
       </div>
       <div class="hero-sub">
@@ -42,21 +48,23 @@
     </div>
     <div class="hero-card">
       <div>
-        <div class="micro-label">Running bill · <span id="tariffLabel">–</span>/kWh</div>
+        <div class="micro-label">Running bill {{ hero[0] }} · <span id="tariffLabel">–</span>/kWh</div>
         <div id="heroRunningBill" class="hero-bill">–</div>
       </div>
       <div class="hero-sub">
-        <span>Limit <strong id="heroLimitLabel">–</strong></span>
+        <span>{{ hero[1] }} <strong id="heroLimitLabel">–</strong></span>
         <span><strong id="heroLimitPct">–</strong> used</span>
       </div>
     </div>
   </div>
 
-  <!-- Model prediction (static/model_report.js) -->
+  {% if page == "weekly" %}
+  <!-- Model prediction, weekly page only (static/model_report.js) -->
   <section class="card" id="modelCard" aria-live="polite">
     <div class="section-title">Model prediction</div>
     <div class="section-sub">Loading model prediction…</div>
   </section>
+  {% endif %}
 
   <!-- Main chart -->
   <section class="card">
@@ -127,5 +135,5 @@
 
 {% block scripts %}
   <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
-  <script src="{{ url_for('static', filename='model_report.js') }}"></script>
+  {% if page == "weekly" %}<script src="{{ url_for('static', filename='model_report.js') }}"></script>{% endif %}
 {% endblock %}

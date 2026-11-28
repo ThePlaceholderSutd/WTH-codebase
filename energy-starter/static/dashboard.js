@@ -152,14 +152,36 @@
   function renderHero() {
     const h = fc.household;
     const today = fc.days.find(d => d.status === "today");
+    const perDay = fc.limit_kwh / fc.days_in_month;
+    // kWh, cost and limit for this page's period: today / this week (Mon–today) / this month.
+    // Today and this week use a pro-rated share of the monthly limit as their budget.
+    let kwh, cost, limit, dayLabel;
+    if (timeline === "daily") {
+      kwh = daily.kwh_so_far;
+      cost = daily.cost_so_far_sgd;
+      limit = perDay;
+      dayLabel = fmtDate(today.date);
+    } else if (timeline === "weekly") {
+      const monday = today.day - today.dow;
+      const week = fc.days.filter(d => d.day >= monday && d.day < monday + 7);   // days of this week in this month
+      kwh = week.filter(d => d.day <= today.day).reduce((s, d) => s + (d.actual_kwh || 0), 0);
+      cost = kwh * fc.tariff;
+      limit = perDay * week.length;
+      dayLabel = `${WEEKDAYS[today.dow]}, day ${today.dow + 1} of 7`;
+    } else {
+      kwh = fc.month_to_date_kwh;
+      cost = fc.cost_so_far;
+      limit = fc.limit_kwh;
+      dayLabel = `Day ${today.day} of ${fc.days_in_month} · ${fmtDate(today.date)}`;
+    }
     HE.householdLine(h);
-    $("heroTotalKwh").innerHTML = `${num(fc.month_to_date_kwh, 1)}<span class="hero-unit">kWh</span>`;
+    $("heroTotalKwh").innerHTML = `${num(kwh, timeline === "daily" ? 2 : 1)}<span class="hero-unit">kWh</span>`;
     $("heroLiveWatts").textContent = `${fc.live_watts.toLocaleString()} W (+~${fc.background_watts} W other)`;
-    $("heroDayLabel").textContent = `Day ${today.day} of ${fc.days_in_month} · ${fmtDate(today.date)}`;
+    $("heroDayLabel").textContent = dayLabel;
     $("tariffLabel").textContent = `S$${fc.tariff.toFixed(4)}`;
-    $("heroRunningBill").textContent = sgd(fc.cost_so_far);
-    $("heroLimitLabel").textContent = `${num(fc.limit_kwh)} kWh${h.limit_is_estimate ? " (est.)" : ""}`;
-    $("heroLimitPct").textContent = `${num(fc.pct_of_limit_used)}%`;
+    $("heroRunningBill").textContent = sgd(cost);
+    $("heroLimitLabel").textContent = `${num(limit)} kWh${h.limit_is_estimate ? " (est.)" : ""}`;
+    $("heroLimitPct").textContent = `${num(limit ? kwh / limit * 100 : 0)}%`;
   }
 
   function renderLedger() {
@@ -286,7 +308,8 @@
         ${report.appliances.ranking.map((a, i) => rankRow(i, a.appliance,
           `<strong>${num(a.share_of_usage_pct)}% of usage</strong>
            <span style="color:var(--muted);">(${sgd(a.cost_sgd)} so far)</span>`,
-          a.share_of_usage_pct)).join("")}`;   // insights: see the "Model prediction" card
+          a.share_of_usage_pct)).join("")}
+        ${insightsHtml(report.insights)}`;
     }
   }
 
