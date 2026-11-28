@@ -18,6 +18,12 @@
   font-weight: 400 700;
   font-display: swap;
 }
+@font-face {
+  font-family: "VT323";                  /* OFL 1.1, see fonts/VT323-OFL.txt. Latin subset */
+  src: url("fonts/VT323.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
 
 :root {
   color-scheme: dark;
@@ -61,13 +67,17 @@
   /* type */
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-pixel: "Pixelify Sans", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  /* numbers: VT323 has a finer pixel grid than Pixelify, so 3/8, 5/S and 0/8 stay distinct;
+     its digits are fixed-width (tabular by design). It draws small, hence the larger sizes. */
+  --font-num: "VT323", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --fs-meta: 0.75rem;            /* 12px — labels, helper, legal */
   --fs-sec: 0.875rem;            /* 14px — UI text, table cells */
   --fs-body: 1rem;               /* 16px — also the smallest pixel-font size */
   --fs-h3: 1.125rem;             /* 18px — section titles */
-  --fs-kpi: 1.5rem;              /* 24px — KPI values (pixel) */
-  --fs-h1: 2rem;                 /* 32px — page titles (pixel) */
-  --fs-display: 2rem;            /* 32px — headline numbers (pixel) */
+  --fs-h1: 2rem;                 /* 32px — page titles (Pixelify) */
+  --fs-unit: 1.5rem;             /* 24px — unit beside a headline number (VT323) */
+  --fs-kpi: 2rem;                /* 32px — KPI values (VT323) */
+  --fs-display: 2.5rem;          /* 40px — headline numbers (VT323) */
 
   /* spacing (8pt grid; 4pt for micro) */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
@@ -98,7 +108,8 @@ button, input, select { font: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* pixel display face: only at >= 16px, never for body copy, tables or form fields */
-.pixel, .brand, .page-head h1, .hero-kwh, .hero-bill, .hero-val, .kpi-val { font-family: var(--font-pixel); }
+.pixel, .brand, .page-head h1 { font-family: var(--font-pixel); }
+.hero-kwh, .hero-bill, .hero-val, .kpi-val { font-family: var(--font-num); font-weight: 400; }
 
 /* icons: one 16×16 pixel-grid set (static/common.js HE.svg), filled squares, crisp edges */
 .ico, [data-icon] { width: 16px; height: 16px; flex-shrink: 0; color: var(--text-2); shape-rendering: crispEdges; }
@@ -180,10 +191,10 @@ button, input, select { font: inherit; }
   font-size: var(--fs-meta); font-weight: 500; letter-spacing: .06em; text-transform: uppercase;
 }
 .hero-kwh, .hero-bill, .hero-val {
-  color: var(--text); font-size: var(--fs-display); line-height: 1.25; font-weight: 500;
+  color: var(--text); font-size: var(--fs-display); line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
-.hero-unit { margin-left: var(--s2); font-size: var(--fs-body); font-weight: 400; color: var(--text-3); }
+.hero-unit { margin-left: var(--s2); font-size: var(--fs-unit); color: var(--text-3); }
 .hero-sub {
   display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--s1) var(--s3);
   padding-top: var(--s3); border-top: var(--bw) solid var(--grid);
@@ -225,7 +236,7 @@ button, input, select { font: inherit; }
 .view-kpis:empty { display: none; }
 .kpi-box { padding: var(--s3) var(--s4); background: var(--surface-2); border: var(--bw) solid var(--border); }
 .kpi-lbl { display: flex; align-items: center; gap: var(--s2); color: var(--text-3); font-size: var(--fs-meta); font-weight: 500; letter-spacing: .06em; text-transform: uppercase; }
-.kpi-val { margin-top: var(--s1); color: var(--text); font-size: var(--fs-kpi); line-height: 1.25; font-weight: 500; font-variant-numeric: tabular-nums; }
+.kpi-val { margin-top: var(--s1); color: var(--text); font-size: var(--fs-kpi); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .kpi-val .delta { margin-right: var(--s2); font-family: var(--font); font-size: var(--fs-sec); }
 .kpi-val.good .delta { color: var(--status-good); }
 .kpi-val.bad .delta { color: var(--status-bad); }
@@ -360,7 +371,7 @@ input, select {
   .tab-btn { flex: 1; padding: 0 var(--s2); }
   .top-link .label { display: none; }            /* icon stays; aria-label names it */
   .page { padding: var(--s5) var(--s4) var(--s7); }
-  .page-head h1 { font-size: var(--fs-kpi); }
+  .page-head h1 { font-size: 1.5rem;   /* 24px */ }
   .card, .hero-card { padding: var(--s4); }
   .hero-grid { grid-template-columns: 1fr; gap: var(--s4); }
   .grid-2 { grid-template-columns: 1fr; gap: var(--s4); }

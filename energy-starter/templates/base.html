@@ -6,6 +6,7 @@
   <title>{% block title %}{{ page_title }}{% endblock %} · tamagot-GPT</title>
   <!-- Served from static/ so it works on the ESP32's network (no internet) -->
   <link rel="preload" href="{{ url_for('static', filename='fonts/PixelifySans.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/VT323.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
 </head>
 <body data-timeline="{{ page }}">
