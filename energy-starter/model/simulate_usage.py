@@ -317,11 +317,16 @@ def monthly_summary(rows, hist_months, patterns, reports, y, m, limit=None):
     """Month-end report: how the month actually finished vs the limit, the bills, and the weekly forecasts."""
     limit = LIMIT_KWH if limit is None else limit
     n = len(rows)
+    complete = n == days_in(y, m)
     total = sum(r["kwh"] for r in rows)
     bill = total * TARIFF_SGD_PER_KWH
+    # an unfinished month is compared using the latest end-of-month projection, not the partial total
+    proj_kwh = reports[-1]["prediction"]["end_of_month_kwh"] if (reports and not complete) else None
+    cmp_kwh = proj_kwh if proj_kwh is not None else total
+    cmp_bill = cmp_kwh * TARIFF_SGD_PER_KWH
     last, prev = hist_months[-1], hist_months[-2]
     avg2_bill = (last["bill_sgd"] + prev["bill_sgd"]) / 2
-    diff = total - limit
+    diff = cmp_kwh - limit
 
     cum, cross = 0.0, None
     for r in rows:
@@ -360,36 +365,47 @@ def monthly_summary(rows, hist_months, patterns, reports, y, m, limit=None):
                  "actual_kwh": r2(total),
                  "error_pct": r2((rep["prediction"]["end_of_month_kwh"] / total - 1) * 100),
                  "called_exceed_correctly": rep["prediction"]["will_exceed_limit"] == (total > limit)}
-                for rep in reports]
+                for rep in reports] if complete else []   # accuracy only makes sense once the month is over
 
     chart = [{"month": h["month"], "avg_daily_kwh": r2(h["kwh"] / h["days"]), "appliance_kwh": h["appliance_kwh"]}
              for h in hist_months]
     chart.append({"month": f"{y}-{m:02d}", "avg_daily_kwh": r2(total / n),
                   "appliance_kwh": {k: r2(v) for k, v in apps.items()}})
 
-    insights = [
-        (f"You used {total:.0f} kWh in {y}-{m:02d}, {abs(diff):.0f} kWh {'over' if diff > 0 else 'under'} "
-         f"your {limit:.0f} kWh limit ({total / limit * 100:.0f}% of it)"
-         + (f"; the limit was crossed on {cross}." if cross else ".")),
-        (f"Your bill was ${bill:.2f}: {(bill / last['bill_sgd'] - 1) * 100:+.0f}% vs last month "
-         f"(${last['bill_sgd']:.2f}) and {(bill / avg2_bill - 1) * 100:+.0f}% vs your 2-month average."),
-        (f"{biggest_rise['appliance']} drove the change: {biggest_rise['vs_previous_2_months_pct']:+.0f}% "
-         f"per day vs the previous 2 months, about {biggest_rise['extra_kwh_vs_previous_2_months']:.0f} extra kWh."),
-    ]
+    if complete:
+        insights = [
+            (f"You used {total:.0f} kWh in {y}-{m:02d}, {abs(diff):.0f} kWh {'over' if diff > 0 else 'under'} "
+             f"your {limit:.0f} kWh limit ({total / limit * 100:.0f}% of it)"
+             + (f"; the limit was crossed on {cross}." if cross else ".")),
+            (f"Your bill was ${bill:.2f}: {(bill / last['bill_sgd'] - 1) * 100:+.0f}% vs last month "
+             f"(${last['bill_sgd']:.2f}) and {(bill / avg2_bill - 1) * 100:+.0f}% vs your 2-month average."),
+        ]
+    else:
+        insights = [
+            (f"So far this month: {total:.0f} kWh ({total / limit * 100:.0f}% of your {limit:.0f} kWh limit)"
+             + (f", on track for {proj_kwh:.0f} kWh by month end." if proj_kwh is not None else ".")),
+            (f"Projected month-end bill ${cmp_bill:.2f}: {(cmp_bill / last['bill_sgd'] - 1) * 100:+.0f}% vs last month "
+             f"(${last['bill_sgd']:.2f}) and {(cmp_bill / avg2_bill - 1) * 100:+.0f}% vs your 2-month average."),
+        ]
+    insights.append(
+        f"{biggest_rise['appliance']} drove the change: {biggest_rise['vs_previous_2_months_pct']:+.0f}% "
+        f"per day vs the previous 2 months, about {biggest_rise['extra_kwh_vs_previous_2_months']:.0f} extra kWh" + (" so far." if not complete else "."))
     if accuracy:
         a = min(accuracy, key=lambda x: abs(x["error_pct"]))
         insights.append(f"Our week-{a['week']} forecast was closest: {a['predicted_kwh']:.0f} kWh vs "
                         f"{a['actual_kwh']:.0f} kWh actual ({a['error_pct']:+.1f}%).")
 
     return {
-        "month": f"{y}-{m:02d}", "days": n, "complete": n == days_in(y, m),
+        "month": f"{y}-{m:02d}", "days": n, "complete": complete,
+        "projected_month_end_kwh": proj_kwh,
         "total_kwh": r2(total), "limit_kwh": limit, "pct_of_limit": r2(total / limit * 100),
         "exceeded_limit": total > limit, "exceeded_by_kwh": r2(max(0.0, diff)),
         "limit_crossed_on": cross, "avg_daily_kwh": r2(total / n),
-        "bill": {"total_sgd": r2(bill), "last_month_sgd": last["bill_sgd"], "two_months_ago_sgd": prev["bill_sgd"],
-                 "change_vs_last_month_pct": r2((bill / last["bill_sgd"] - 1) * 100),
-                 "change_vs_2_month_avg_pct": r2((bill / avg2_bill - 1) * 100),
-                 "higher_than_last_2_months": bill > max(last["bill_sgd"], prev["bill_sgd"])},
+        "bill": {"total_sgd": r2(bill), "projected_month_end_sgd": r2(cmp_bill) if not complete else None,
+                 "last_month_sgd": last["bill_sgd"], "two_months_ago_sgd": prev["bill_sgd"],
+                 "change_vs_last_month_pct": r2((cmp_bill / last["bill_sgd"] - 1) * 100),
+                 "change_vs_2_month_avg_pct": r2((cmp_bill / avg2_bill - 1) * 100),
+                 "higher_than_last_2_months": cmp_bill > max(last["bill_sgd"], prev["bill_sgd"])},
         "appliances": {"ranking": ranking, "top_3": [a["appliance"] for a in tracked[:3]],
                        "biggest_increase": biggest_rise["appliance"]},
         "weekly_totals": weeks,

@@ -289,8 +289,14 @@ def weekly_report(hh, week=None):
 
 
 def monthly_report(hh):
-    """The model's monthly summary over the completed days so far (complete=false until month end)."""
-    rep = sim.monthly_summary(hh.completed, hh.hist_months, hh.patterns, [],
+    """The model's monthly summary over the completed days so far (complete=false until month end).
+
+    The weekly reports are passed in so an unfinished month is judged on the latest month-end projection.
+    """
+    weeklies = [sim.weekly_report(w * 7, hh.current_all, hh.hist_months, hh.hist_daily,
+                                  hh.patterns, hh.year, hh.month, limit=hh.limit)
+                for w in available_weeks(hh)]
+    rep = sim.monthly_summary(hh.completed, hh.hist_months, hh.patterns, weeklies,
                               hh.year, hh.month, limit=hh.limit)
     rep["as_of"] = hh.completed[-1]["date"]
     rep["history_months"] = hh.hist_months

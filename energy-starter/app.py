@@ -3,19 +3,22 @@
 ESP32 hubs POST readings to /api/readings; the dashboard polls /api/latest
 and /api/forecast. Data is stored in a local SQLite file (energy.db).
 Forecasts and reports come from the prediction model in model/ (see model/engine.py).
+model/history_db.py can also persist the synthetic history into energy.db (`daily_kwh` table):
+  python model/history_db.py
 
 Run:  python app.py   (listens on all interfaces, port 5000)
 """
 import datetime as dt
 import sqlite3
 import time
+from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
 from jinja2 import TemplateNotFound
 
 from model import engine
 
-DB = "energy.db"
+DB = str(Path(__file__).resolve().parent / "energy.db")  # works from any cwd
 TARIFF_SGD_PER_KWH = engine.TARIFF  # SP Group Q4 2026 incl. GST, from model/simulate_usage.py
 MAX_GAP_S = 60  # Ignore gaps longer than this when integrating (sensor offline).
 ONLINE_S = 15  # A plug counts as online if it reported within this many seconds.

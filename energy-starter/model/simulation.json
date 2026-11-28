@@ -3188,6 +3188,7 @@
     "month": "2026-11",
     "days": 30,
     "complete": true,
+    "projected_month_end_kwh": null,
     "total_kwh": 358.2,
     "limit_kwh": 357.2,
     "pct_of_limit": 100.28,
@@ -3197,6 +3198,7 @@
     "avg_daily_kwh": 11.94,
     "bill": {
       "total_sgd": 111.62,
+      "projected_month_end_sgd": null,
       "last_month_sgd": 100.53,
       "two_months_ago_sgd": 94.07,
       "change_vs_last_month_pct": 11.03,
