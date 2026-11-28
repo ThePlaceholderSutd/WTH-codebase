@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Home Energy Monitor</title>
+  <!-- Served from static/ so it works on the ESP32's network (no internet) -->
+  <link href="{{ url_for('static', filename='bootstrap.min.css') }}" rel="stylesheet">
+  <script src="{{ url_for('static', filename='chart.umd.js') }}"></script>
+</head>
+<body class="bg-light">
+<div class="container py-4">
+  <h1 class="h3 mb-4">Home Energy Monitor</h1>
+
+  <div class="row g-3 mb-4">
+    <div class="col-md-4"><div class="card"><div class="card-body">
+      <div class="text-muted small">Live total</div>
+      <div class="fs-3 fw-semibold" id="total-w">– W</div>
+    </div></div></div>
+    <div class="col-md-4"><div class="card"><div class="card-body">
+      <div class="text-muted small">Cost so far this month</div>
+      <div class="fs-3 fw-semibold" id="cost-so-far">S$ –</div>
+    </div></div></div>
+    <div class="col-md-4"><div class="card border-primary"><div class="card-body">
+      <div class="text-muted small">Projected month-end bill</div>
+      <div class="fs-3 fw-semibold text-primary" id="projected">S$ –</div>
+    </div></div></div>
+  </div>
+
+  <div class="row g-3">
+    <div class="col-lg-7"><div class="card"><div class="card-body">
+      <h2 class="h6">Live power by appliance (W)</h2>
+      <canvas id="chart" height="220"></canvas>
+    </div></div></div>
+    <div class="col-lg-5"><div class="card"><div class="card-body">
+      <h2 class="h6">Appliances</h2>
+      <table class="table table-sm mb-0">
+        <thead><tr><th>Plug</th><th class="text-end">Now (W)</th><th class="text-end">This month (kWh)</th><th></th></tr></thead>
+        <tbody id="plugs"></tbody>
+      </table>
+    </div></div></div>
+  </div>
+</div>
+
+<script>
+const chart = new Chart(document.getElementById("chart"), {
+  type: "bar",
+  data: { labels: [], datasets: [{ label: "Watts", data: [] }] },
+  options: { animation: false, plugins: { legend: { display: false } } }
+});
+
+async function refresh() {
+  try {
+    const [latest, fc] = await Promise.all([
+      fetch("/api/latest").then(r => r.json()),
+      fetch("/api/forecast").then(r => r.json())
+    ]);
+
+    const total = latest.filter(p => p.online).reduce((s, p) => s + p.watts, 0);
+    document.getElementById("total-w").textContent = total.toFixed(0) + " W";
+    document.getElementById("cost-so-far").textContent = "S$ " + fc.cost_so_far.toFixed(2);
+    document.getElementById("projected").textContent = "S$ " + fc.projected_cost.toFixed(2);
+
+    chart.data.labels = latest.map(p => p.plug);
+    chart.data.datasets[0].data = latest.map(p => p.online ? p.watts : 0);
+    chart.update();
+
+    document.getElementById("plugs").innerHTML = latest.map(p => `
+      <tr>
+        <td>${p.plug}</td>
+        <td class="text-end">${p.online ? p.watts.toFixed(1) : "–"}</td>
+        <td class="text-end">${(fc.per_plug_kwh[p.plug] ?? 0).toFixed(3)}</td>
+        <td><span class="badge ${p.online ? "bg-success" : "bg-secondary"}">${p.online ? "online" : "offline"}</span></td>
+      </tr>`).join("");
+  } catch (e) {
+    console.error(e);
+  }
+}
+refresh();
+setInterval(refresh, 3000);
+</script>
+</body>
+</html>
