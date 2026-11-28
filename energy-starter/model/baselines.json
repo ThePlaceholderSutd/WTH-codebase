@@ -1,0 +1,497 @@
+[
+  {
+    "planning_area": "PUNGGOL",
+    "region": "NORTH-EAST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 357.2,
+    "five_rm_exec_kwh": 435.5,
+    "total_avg_kwh": 409.6
+  },
+  {
+    "planning_area": "BUKIT BATOK",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 128.8,
+    "three_rm_kwh": 263.8,
+    "four_rm_kwh": 381.6,
+    "five_rm_exec_kwh": 474.3,
+    "total_avg_kwh": 365.4
+  },
+  {
+    "planning_area": "KALLANG",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 132.3,
+    "three_rm_kwh": 290.2,
+    "four_rm_kwh": 397.4,
+    "five_rm_exec_kwh": 465.5,
+    "total_avg_kwh": 311.8
+  },
+  {
+    "planning_area": "BISHAN",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 113.8,
+    "three_rm_kwh": 268.8,
+    "four_rm_kwh": 400.7,
+    "five_rm_exec_kwh": 498.3,
+    "total_avg_kwh": 416.4
+  },
+  {
+    "planning_area": "TOA PAYOH",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 151,
+    "three_rm_kwh": 284.1,
+    "four_rm_kwh": 373.5,
+    "five_rm_exec_kwh": 478.9,
+    "total_avg_kwh": 325.7
+  },
+  {
+    "planning_area": "PASIR RIS",
+    "region": "EAST REGION",
+    "one_to_two_rm_kwh": 234.5,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 416.3,
+    "five_rm_exec_kwh": 518.5,
+    "total_avg_kwh": 478.2
+  },
+  {
+    "planning_area": "OUTRAM",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 131.3,
+    "three_rm_kwh": 293.6,
+    "four_rm_kwh": 352.9,
+    "five_rm_exec_kwh": 452.4,
+    "total_avg_kwh": 225.8
+  },
+  {
+    "planning_area": "BEDOK",
+    "region": "EAST REGION",
+    "one_to_two_rm_kwh": 149.9,
+    "three_rm_kwh": 274.9,
+    "four_rm_kwh": 385.1,
+    "five_rm_exec_kwh": 480.1,
+    "total_avg_kwh": 349.6
+  },
+  {
+    "planning_area": "ANG MO KIO",
+    "region": "NORTH-EAST REGION",
+    "one_to_two_rm_kwh": 156,
+    "three_rm_kwh": 280.7,
+    "four_rm_kwh": 384.7,
+    "five_rm_exec_kwh": 459.9,
+    "total_avg_kwh": 320.5
+  },
+  {
+    "planning_area": "JURONG WEST",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 185.1,
+    "three_rm_kwh": 271.1,
+    "four_rm_kwh": 388.5,
+    "five_rm_exec_kwh": 461.3,
+    "total_avg_kwh": 395.9
+  },
+  {
+    "planning_area": "CHOA CHU KANG",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 159.1,
+    "three_rm_kwh": 277.2,
+    "four_rm_kwh": 378.7,
+    "five_rm_exec_kwh": 459.4,
+    "total_avg_kwh": 411.9
+  },
+  {
+    "planning_area": "CLEMENTI",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 133.5,
+    "three_rm_kwh": 270.5,
+    "four_rm_kwh": 376.4,
+    "five_rm_exec_kwh": 468.3,
+    "total_avg_kwh": 325.6
+  },
+  {
+    "planning_area": "WOODLANDS",
+    "region": "NORTH REGION",
+    "one_to_two_rm_kwh": 135.3,
+    "three_rm_kwh": 262.2,
+    "four_rm_kwh": 376.5,
+    "five_rm_exec_kwh": 473.4,
+    "total_avg_kwh": 403.5
+  },
+  {
+    "planning_area": "SEMBAWANG",
+    "region": "NORTH REGION",
+    "one_to_two_rm_kwh": 31.4,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 354.1,
+    "five_rm_exec_kwh": 436.6,
+    "total_avg_kwh": 401.8
+  },
+  {
+    "planning_area": "SENGKANG",
+    "region": "NORTH-EAST REGION",
+    "one_to_two_rm_kwh": 164.9,
+    "three_rm_kwh": 223.1,
+    "four_rm_kwh": 366.9,
+    "five_rm_exec_kwh": 447.6,
+    "total_avg_kwh": 410.7
+  },
+  {
+    "planning_area": "JURONG EAST",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 138.9,
+    "three_rm_kwh": 271.9,
+    "four_rm_kwh": 379.5,
+    "five_rm_exec_kwh": 453.5,
+    "total_avg_kwh": 370.7
+  },
+  {
+    "planning_area": "QUEENSTOWN",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 160.9,
+    "three_rm_kwh": 269.6,
+    "four_rm_kwh": 363,
+    "five_rm_exec_kwh": 462.4,
+    "total_avg_kwh": 302.8
+  },
+  {
+    "planning_area": "BUKIT MERAH",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 143.9,
+    "three_rm_kwh": 286.5,
+    "four_rm_kwh": 378.3,
+    "five_rm_exec_kwh": 446.9,
+    "total_avg_kwh": 315
+  },
+  {
+    "planning_area": "BUKIT TIMAH",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 272.9,
+    "four_rm_kwh": 377.3,
+    "five_rm_exec_kwh": 475.5,
+    "total_avg_kwh": 400.6
+  },
+  {
+    "planning_area": "TAMPINES",
+    "region": "EAST REGION",
+    "one_to_two_rm_kwh": 152.9,
+    "three_rm_kwh": 294.7,
+    "four_rm_kwh": 418.7,
+    "five_rm_exec_kwh": 509.9,
+    "total_avg_kwh": 425.1
+  },
+  {
+    "planning_area": "TANGLIN",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 326.4,
+    "four_rm_kwh": 426.8,
+    "five_rm_exec_kwh": 478,
+    "total_avg_kwh": 440.6
+  },
+  {
+    "planning_area": "GEYLANG",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 156.7,
+    "three_rm_kwh": 280.3,
+    "four_rm_kwh": 406.1,
+    "five_rm_exec_kwh": 498.5,
+    "total_avg_kwh": 340.1
+  },
+  {
+    "planning_area": "MARINE PARADE",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 181.8,
+    "three_rm_kwh": 276.1,
+    "four_rm_kwh": 356.4,
+    "five_rm_exec_kwh": 433.4,
+    "total_avg_kwh": 315.2
+  },
+  {
+    "planning_area": "YISHUN",
+    "region": "NORTH REGION",
+    "one_to_two_rm_kwh": 158.2,
+    "three_rm_kwh": 271.3,
+    "four_rm_kwh": 392.5,
+    "five_rm_exec_kwh": 498.7,
+    "total_avg_kwh": 380.6
+  },
+  {
+    "planning_area": "BUKIT PANJANG",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 260,
+    "four_rm_kwh": 367.9,
+    "five_rm_exec_kwh": 440.2,
+    "total_avg_kwh": 390.2
+  },
+  {
+    "planning_area": "HOUGANG",
+    "region": "NORTH-EAST REGION",
+    "one_to_two_rm_kwh": 157.7,
+    "three_rm_kwh": 279.2,
+    "four_rm_kwh": 406.9,
+    "five_rm_exec_kwh": 500.2,
+    "total_avg_kwh": 408.2
+  },
+  {
+    "planning_area": "SERANGOON",
+    "region": "NORTH-EAST REGION",
+    "one_to_two_rm_kwh": 161.6,
+    "three_rm_kwh": 270,
+    "four_rm_kwh": 397.2,
+    "five_rm_exec_kwh": 511.1,
+    "total_avg_kwh": 402.7
+  },
+  {
+    "planning_area": "ROCHOR",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 179,
+    "three_rm_kwh": 290.9,
+    "four_rm_kwh": 376.5,
+    "five_rm_exec_kwh": 487.3,
+    "total_avg_kwh": 326
+  },
+  {
+    "planning_area": "NOVENA",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 166.8,
+    "three_rm_kwh": 300.7,
+    "four_rm_kwh": 380.6,
+    "five_rm_exec_kwh": 488.4,
+    "total_avg_kwh": 350.8
+  },
+  {
+    "planning_area": "MANDAI",
+    "region": "NORTH REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "MARINA SOUTH",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "STRAITS VIEW",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "CHANGI",
+    "region": "EAST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "TENGAH",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "ORCHARD",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "SIMPANG",
+    "region": "NORTH REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "PAYA LEBAR",
+    "region": "EAST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "SINGAPORE RIVER",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "PIONEER",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "BOON LAY",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "WESTERN WATER CATCHMENT",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "NORTH-EASTERN ISLANDS",
+    "region": "NORTH-EAST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "TUAS",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "LIM CHU KANG",
+    "region": "NORTH REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "WESTERN ISLANDS",
+    "region": "WEST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "SELETAR",
+    "region": "NORTH-EAST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "SUNGEI KADUT",
+    "region": "NORTH REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "MUSEUM",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "RIVER VALLEY",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "CHANGI BAY",
+    "region": "EAST REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "SOUTHERN ISLANDS",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "CENTRAL WATER CATCHMENT",
+    "region": "NORTH REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "NEWTON",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "DOWNTOWN CORE",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  },
+  {
+    "planning_area": "MARINA EAST",
+    "region": "CENTRAL REGION",
+    "one_to_two_rm_kwh": 0,
+    "three_rm_kwh": 0,
+    "four_rm_kwh": 0,
+    "five_rm_exec_kwh": 0,
+    "total_avg_kwh": 0
+  }
+]
