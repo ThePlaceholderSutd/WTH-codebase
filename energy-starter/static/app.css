@@ -212,6 +212,7 @@ button, input, select { font: inherit; }
 
 /* ------------------------------------------------------------------ sub panel, rows, ranking bars */
 .sub-panel { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.sub-panel:empty { display: none; }
 .sub-panel-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; color: var(--text-3); font-size: 12px; }
 .mini-row {
   display: flex; justify-content: space-between; align-items: center; gap: 10px;
@@ -308,6 +309,19 @@ input:focus, select:focus { outline: none; border-color: var(--series-actual); b
 .meter-scale { display: flex; justify-content: space-between; color: var(--text-3); font-size: 12px; font-variant-numeric: tabular-nums; }
 .meter-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
 
+/* ------------------------------------------------------------------ model prediction card (model_report.js) */
+.model-kpis { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+.model-kpis .tag { vertical-align: 3px; margin-left: 4px; letter-spacing: 0; }
+.mc-row { display: grid; grid-template-columns: 140px 1fr 120px; align-items: center; gap: 12px; padding: 6px 0; font-size: 13px; }
+.mc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+.mc-track { position: relative; height: 10px; background: var(--grid); border-radius: 999px; }
+.mc-bar { height: 100%; background: var(--series-actual); border-radius: 999px; transition: width .4s ease; }
+.mc-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.mc-val { display: flex; justify-content: flex-end; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mc-delta { min-width: 40px; text-align: right; color: var(--text-3); font-size: 12px; font-weight: 600; }
+.mc-delta.bad { color: var(--crit-ink); }
+.mc-delta.good { color: var(--good-ink); }
+
 /* ------------------------------------------------------------------ setup dialog */
 .modal { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(26, 31, 27, .45); }
 .modal.show { display: flex; }
@@ -332,6 +346,7 @@ input:focus, select:focus { outline: none; border-color: var(--series-actual); b
   .appliance-form, .controls-bar { grid-template-columns: 1fr 1fr; }
   .appliance-form button, .controls-bar button { grid-column: 1 / -1; }
   .hero-grid { grid-template-columns: 1fr; gap: 12px; }
+  .mc-row { grid-template-columns: 84px 1fr 104px; gap: 8px; }
   .hero-card { min-height: 0; }
 }
 @media (max-width: 420px) {

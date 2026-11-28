@@ -299,15 +299,24 @@ def available_weeks(hh):
     return [d // 7 for d in sim.REPORT_DAYS if d <= len(hh.completed)]
 
 
-def weekly_report(hh, week=None):
-    """The model's weekly report for a completed week (same shape as simulation.json weekly_reports)."""
+def weekly_report(hh, week=None, day=None):
+    """The model's weekly report for a completed week (same shape as simulation.json weekly_reports).
+
+    `day` instead gives a rolling report: the 7 days ending on that completed day of the month
+    (used by the daily page for an up-to-date daily check)."""
     weeks = available_weeks(hh)
     if not weeks:
         raise ValueError("no completed week yet")
-    week = weeks[-1] if week is None else int(week)
-    if week not in weeks:
-        raise ValueError(f"week must be one of {weeks}")
-    rep = sim.weekly_report(week * 7, hh.current_all, hh.hist_months, hh.hist_daily,
+    if day is not None:
+        end = int(day)
+        if not 7 <= end <= len(hh.completed):
+            raise ValueError(f"day must be between 7 and {len(hh.completed)}")
+    else:
+        week = weeks[-1] if week is None else int(week)
+        if week not in weeks:
+            raise ValueError(f"week must be one of {weeks}")
+        end = week * 7
+    rep = sim.weekly_report(end, hh.current_all, hh.hist_months, hh.hist_daily,
                             hh.patterns, hh.year, hh.month, limit=hh.limit)
     rep["available_weeks"] = weeks
     rep["household"] = describe(hh)

@@ -262,25 +262,8 @@
         + kpi("vs. previous month", `${signed(chg)} bill`,
               `Last month: ${num(fc.last_month_kwh, 0)} kWh · ${sgd(fc.bill.last_month_sgd)}`, goodBad(chg));
 
-      if (!report) { panelEl.innerHTML = ""; return; }
-      if (report.ok === false) { panelEl.innerHTML = `<div class="empty-appliances">${escapeHtml(report.error)}</div>`; return; }
-      const rank = report.appliances.ranking;
-      const maxKwh = Math.max(...rank.map(a => a.kwh_this_week), 1);
-      const start = report.days_of_data - 6;
-      panelEl.innerHTML = `
-        <div class="sub-panel-header">
-          <span class="micro-label" style="margin:0;">Week ${report.week} · appliance ranking (days ${start}–${report.days_of_data})</span>
-          <span>Latest completed week</span>
-        </div>
-        ${rank.map((a, i) => rankRow(i, a.appliance,
-          `<strong>${num(a.kwh_this_week, 2)} kWh</strong>
-           <span class="tag ${a.vs_usual_pct > 15 ? "bad" : "good"}" style="margin-left:6px;">${signed(a.vs_usual_pct, 0)} vs. usual week</span>
-           <span style="color:var(--muted);">(Est. ${sgd(a.projected_month_kwh * fc.tariff)}/mo)</span>`,
-          a.kwh_this_week / maxKwh * 100)).join("")}
-        <div class="sub-panel-header" style="margin-top:10px;">
-          <span class="micro-label" style="margin:0;">Week ${report.week} insights (as of ${fmtDate(report.report_date, false)})</span>
-        </div>
-        ${insightsHtml(report.insights)}`;
+      // Week report ranking + insights live in the "Model prediction" card (static/model_report.js).
+      panelEl.innerHTML = "";
     } else {
       $("chartTitle").textContent = `Cumulative usage, day 1 to ${fc.days_in_month}`;
       $("chartSubtitle").textContent = "kWh this month against your household benchmark pace and the model's month-end estimate.";
@@ -303,8 +286,7 @@
         ${report.appliances.ranking.map((a, i) => rankRow(i, a.appliance,
           `<strong>${num(a.share_of_usage_pct)}% of usage</strong>
            <span style="color:var(--muted);">(${sgd(a.cost_sgd)} so far)</span>`,
-          a.share_of_usage_pct)).join("")}
-        ${insightsHtml(report.insights)}`;
+          a.share_of_usage_pct)).join("")}`;   // insights: see the "Model prediction" card
     }
   }
 

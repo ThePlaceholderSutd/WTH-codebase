@@ -201,10 +201,10 @@ def report_daily():
 
 @app.get("/api/report/weekly")
 def report_weekly():
-    """?week=N (default: latest completed week)."""
+    """?week=N (default: latest completed week), or ?day=D for the 7 days ending on completed day D."""
     hh, needs_setup = current_household()
     try:
-        rep = engine.weekly_report(hh, request.args.get("week"))
+        rep = engine.weekly_report(hh, request.args.get("week"), request.args.get("day"))
     except ValueError as e:
         return {"ok": False, "error": str(e), "available_weeks": engine.available_weeks(hh)}, 400
     return jsonify({**rep, "needs_setup": needs_setup})

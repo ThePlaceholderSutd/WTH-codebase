@@ -52,6 +52,12 @@
     </div>
   </div>
 
+  <!-- Model prediction (static/model_report.js) -->
+  <section class="card" id="modelCard" aria-live="polite">
+    <div class="section-title">Model prediction</div>
+    <div class="section-sub">Loading model prediction…</div>
+  </section>
+
   <!-- Main chart -->
   <section class="card">
     <div class="chart-top">
@@ -121,4 +127,5 @@
 
 {% block scripts %}
   <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+  <script src="{{ url_for('static', filename='model_report.js') }}"></script>
 {% endblock %}
