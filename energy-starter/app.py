@@ -1,20 +1,24 @@
-"""Home energy monitor - Flask backend.
+"""Home energy monitor (tamagot-GPT) - Flask backend.
 
 ESP32 hubs POST readings to /api/readings; the dashboard polls /api/latest
 and /api/forecast. Data is stored in a local SQLite file (energy.db).
+Forecasts and reports come from the prediction model in model/ (see model/engine.py).
 
 Run:  python app.py   (listens on all interfaces, port 5000)
 """
-import calendar
 import datetime as dt
 import sqlite3
 import time
 
 from flask import Flask, jsonify, render_template, request
+from jinja2 import TemplateNotFound
+
+from model import engine
 
 DB = "energy.db"
-TARIFF_SGD_PER_KWH = 0.2727  # Update to the current SP Group tariff before demo day.
+TARIFF_SGD_PER_KWH = engine.TARIFF  # SP Group Q4 2026 incl. GST, from model/simulate_usage.py
 MAX_GAP_S = 60  # Ignore gaps longer than this when integrating (sensor offline).
+ONLINE_S = 15  # A plug counts as online if it reported within this many seconds.
 
 app = Flask(__name__)
 
@@ -30,33 +34,28 @@ with db() as con:
         "CREATE TABLE IF NOT EXISTS readings ("
         "id INTEGER PRIMARY KEY, plug TEXT NOT NULL, watts REAL NOT NULL, ts REAL NOT NULL)"
     )
+    con.execute("CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
 
 
-@app.get("/")
-def index():
-    return render_template("index.html")
-
-
-@app.post("/api/readings")
-def add_reading():
-    """Body: {"plug": "fridge", "watts": 42.5}. Server adds the timestamp."""
-    data = request.get_json(silent=True) or {}
-    try:
-        plug = str(data["plug"])[:32]
-        watts = float(data["watts"])
-    except (KeyError, TypeError, ValueError):
-        return {"ok": False, "error": "need JSON {plug, watts}"}, 400
+# ----------------------------------------------------------------------------- settings
+def saved_settings():
+    """(area, flat_type) chosen in the setup step, or None if not set up yet."""
     with db() as con:
-        con.execute(
-            "INSERT INTO readings (plug, watts, ts) VALUES (?, ?, ?)",
-            (plug, watts, time.time()),
-        )
-    return {"ok": True}
+        s = {r["key"]: r["value"] for r in con.execute("SELECT key, value FROM settings")}
+    if engine.is_valid(s.get("area"), s.get("flat_type")):
+        return s["area"], s["flat_type"]
+    return None
 
 
-@app.get("/api/latest")
-def latest():
-    """Most recent reading for each plug."""
+def current_household():
+    """The household model for the saved settings (or the reference household until set up)."""
+    setup = saved_settings()
+    return engine.household(*(setup or engine.REFERENCE_HOUSEHOLD)), setup is None
+
+
+# ----------------------------------------------------------------------------- readings
+def latest_rows():
+    """Most recent reading for each plug, with an online flag."""
     with db() as con:
         rows = con.execute(
             "SELECT r.plug, r.watts, r.ts FROM readings r "
@@ -64,7 +63,7 @@ def latest():
             "ON r.plug = m.plug AND r.ts = m.ts ORDER BY r.plug"
         ).fetchall()
     now = time.time()
-    return jsonify([{**dict(r), "online": now - r["ts"] < 15} for r in rows])
+    return [{**dict(r), "online": now - r["ts"] < ONLINE_S} for r in rows]
 
 
 def kwh_by_plug(rows):
@@ -80,38 +79,130 @@ def kwh_by_plug(rows):
     return {p: ws / 3_600_000 for p, ws in energy_ws.items()}
 
 
-@app.get("/api/forecast")
-def forecast():
-    """Energy used this month so far, and a naive projection to month end.
-
-    Projection = average power observed so far x total seconds in the month.
-    With only minutes of data this is noisy; replace with a smarter model
-    (e.g. per-hour-of-day averages) once you have a few days of history.
-    """
-    now = dt.datetime.now()
-    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    days = calendar.monthrange(now.year, now.month)[1]
+def kwh_since(start):
     with db() as con:
         rows = con.execute(
-            "SELECT plug, watts, ts FROM readings WHERE ts >= ? ORDER BY ts",
-            (month_start.timestamp(),),
+            "SELECT plug, watts, ts FROM readings WHERE ts >= ? ORDER BY ts", (start.timestamp(),)
         ).fetchall()
+    return kwh_by_plug(rows)
 
-    per_plug = kwh_by_plug(rows)
-    kwh_so_far = sum(per_plug.values())
-    observed_s = (rows[-1]["ts"] - rows[0]["ts"]) if len(rows) > 1 else 0
-    projected_kwh = kwh_so_far / observed_s * days * 86400 if observed_s > 0 else 0.0
 
-    return jsonify(
-        {
-            "tariff": TARIFF_SGD_PER_KWH,
-            "kwh_so_far": round(kwh_so_far, 4),
-            "cost_so_far": round(kwh_so_far * TARIFF_SGD_PER_KWH, 2),
-            "projected_kwh": round(projected_kwh, 1),
-            "projected_cost": round(projected_kwh * TARIFF_SGD_PER_KWH, 2),
-            "per_plug_kwh": {p: round(v, 4) for p, v in per_plug.items()},
-        }
-    )
+def live_state():
+    """Everything the model needs from the real plugs: kWh today, live watts, online plugs."""
+    now = dt.datetime.now()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    latest = latest_rows()
+    online = {p["plug"] for p in latest if p["online"]}
+    live_watts = {p["plug"]: p["watts"] for p in latest if p["online"]}
+    return now, kwh_since(midnight), live_watts, online
+
+
+# ----------------------------------------------------------------------------- pages
+@app.get("/")
+def index():
+    return render_template("index.html")
+
+
+def report_page(page):
+    """Daily/weekly/monthly pages arrive with the dashboards branch; until then show a placeholder."""
+    try:
+        return render_template(f"{page}.html")
+    except TemplateNotFound:
+        return (f"<!doctype html><title>{page.title()} report</title>"
+                f"<p>The {page} page is coming with the dashboards branch. "
+                f"Data: <a href='/api/report/{page}'>/api/report/{page}</a> · <a href='/'>Back</a></p>")
+
+
+for _page in ("daily", "weekly", "monthly"):
+    app.add_url_rule(f"/{_page}", f"{_page}_page", lambda p=_page: report_page(p))
+
+
+# ----------------------------------------------------------------------------- API
+@app.post("/api/readings")
+def add_reading():
+    """Body: {"plug": "fridge", "watts": 42.5}
+    or the phone-page payload {"appliance": "AC", "watts": 1150, "state": "on"|"off"|"standby"}.
+    The server adds the timestamp; state "off" is stored as 0 W."""
+    data = request.get_json(silent=True) or {}
+    try:
+        plug = str(data.get("plug") or data["appliance"])[:32]
+        watts = 0.0 if data.get("state") == "off" else float(data["watts"])
+    except (KeyError, TypeError, ValueError):
+        return {"ok": False, "error": "need JSON {plug, watts} or {appliance, watts, state}"}, 400
+    with db() as con:
+        con.execute(
+            "INSERT INTO readings (plug, watts, ts) VALUES (?, ?, ?)",
+            (plug, watts, time.time()),
+        )
+    return {"ok": True}
+
+
+@app.get("/api/latest")
+def latest():
+    """Most recent reading for each plug."""
+    return jsonify(latest_rows())
+
+
+@app.get("/api/settings")
+def get_settings():
+    setup = saved_settings()
+    hh, _ = current_household()
+    return jsonify({"needs_setup": setup is None,
+                    "household": engine.describe(hh) if setup else None,
+                    "options": engine.options()})
+
+
+@app.post("/api/settings")
+def set_settings():
+    """Body: {"area": "PUNGGOL", "flat_type": "four_rm"}"""
+    data = request.get_json(silent=True) or {}
+    area, flat = str(data.get("area", "")).upper(), data.get("flat_type")
+    if not engine.is_valid(area, flat):
+        return {"ok": False, "error": "unknown area or flat_type", "flat_types": list(engine.FLAT_TYPES)}, 400
+    with db() as con:
+        con.executemany("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+                        [("area", area), ("flat_type", flat)])
+    return {"ok": True, "household": engine.describe(engine.household(area, flat))}
+
+
+@app.get("/api/forecast")
+def forecast():
+    """Month-to-date and projected month-end kWh/cost, mood and limit check, from the model."""
+    hh, needs_setup = current_household()
+    now, today_kwh, live_watts, _ = live_state()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    result = engine.live_forecast(hh, today_kwh, live_watts, now)
+    result.update({
+        "kwh_so_far": result["month_to_date_kwh"],
+        "per_plug_kwh": {p: round(v, 4) for p, v in kwh_since(month_start).items()},
+        "per_plug_kwh_today": {p: round(v, 4) for p, v in today_kwh.items()},
+        "needs_setup": needs_setup,
+    })
+    return jsonify(result)
+
+
+@app.get("/api/report/daily")
+def report_daily():
+    hh, needs_setup = current_household()
+    now, today_kwh, live_watts, online = live_state()
+    return jsonify({**engine.daily_report(hh, today_kwh, live_watts, online, now), "needs_setup": needs_setup})
+
+
+@app.get("/api/report/weekly")
+def report_weekly():
+    """?week=N (default: latest completed week)."""
+    hh, needs_setup = current_household()
+    try:
+        rep = engine.weekly_report(hh, request.args.get("week"))
+    except ValueError as e:
+        return {"ok": False, "error": str(e), "available_weeks": engine.available_weeks(hh)}, 400
+    return jsonify({**rep, "needs_setup": needs_setup})
+
+
+@app.get("/api/report/monthly")
+def report_monthly():
+    hh, needs_setup = current_household()
+    return jsonify({**engine.monthly_report(hh), "needs_setup": needs_setup})
 
 
 if __name__ == "__main__":

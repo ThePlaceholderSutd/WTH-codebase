@@ -115,22 +115,22 @@ def mood_for(ratio):
     return "angry"
 
 
-def gen_day(d, month_idx, rng):
-    """One day of per-appliance kWh for date d."""
+def gen_day(d, month_idx, rng, scale=1.0):
+    """One day of per-appliance kWh for date d. `scale` resizes the household (e.g. per flat type)."""
     weekend = d.weekday() >= 5
     apps = {}
     for name, (wd, we) in DAILY_PROFILE.items():
         v = (we if weekend else wd) * MONTH_FACTOR.get(name, [1, 1, 1])[month_idx]
         v *= max(0.0, 1 + rng.gauss(0, NOISE_SD.get(name, 0.10)))
-        apps[name] = v
+        apps[name] = v * scale
     total = sum(apps.values())
     return {"date": d.isoformat(), "dow": d.weekday(), "kwh": r2(total),
             "appliances": {k: r2(v) for k, v in apps.items()}}
 
 
-def build_month(y, m, month_idx, rng, up_to_day=None):
+def build_month(y, m, month_idx, rng, up_to_day=None, scale=1.0):
     n = days_in(y, m) if up_to_day is None else up_to_day
-    return [gen_day(date(y, m, i), month_idx, rng) for i in range(1, n + 1)]
+    return [gen_day(date(y, m, i), month_idx, rng, scale) for i in range(1, n + 1)]
 
 
 def sum_apps(rows):
@@ -142,16 +142,17 @@ def sum_apps(rows):
 
 
 # ----------------------------------------------------------------------------- history + stats
-def build_history(rng):
+def build_history(rng, scale=1.0, limit=None):
+    limit = LIMIT_KWH if limit is None else limit
     months, daily = [], []
     for idx, (y, m) in enumerate(HISTORY_MONTHS):
-        rows = build_month(y, m, idx, rng)
+        rows = build_month(y, m, idx, rng, scale=scale)
         daily += rows
         kwh = sum(r["kwh"] for r in rows)
         months.append({"month": f"{y}-{m:02d}", "days": len(rows), "kwh": r2(kwh),
                        "avg_daily_kwh": r2(kwh / len(rows)),
                        "bill_sgd": r2(kwh * TARIFF_SGD_PER_KWH),
-                       "pct_of_limit": r2(kwh / LIMIT_KWH * 100),
+                       "pct_of_limit": r2(kwh / limit * 100),
                        "appliance_kwh": {k: r2(v) for k, v in sum_apps(rows).items()}})
     return months, daily
 
@@ -167,13 +168,14 @@ def learn_patterns(daily):
 
 
 # ----------------------------------------------------------------------------- the prediction
-def predict_month(current_rows, patterns, y, m):
+def predict_month(current_rows, patterns, y, m, limit=None):
     """
     End-of-month prediction (model used by the weekly report):
       expected kWh for each remaining day = learned average for that weekday x trend factor
       trend factor = how much heavier/lighter this month is than history predicted so far,
                      blended in gradually (full weight after 14 days).
     """
+    limit = LIMIT_KWH if limit is None else limit
     d = len(current_rows)
     n_days = days_in(y, m)
     mtd = sum(r["kwh"] for r in current_rows)
@@ -190,19 +192,19 @@ def predict_month(current_rows, patterns, y, m):
     spread = math.sqrt((patterns["daily_sd_kwh"] ** 2) * n + (0.04 * sum(daily_exp)) ** 2) if n else 0.0
 
     if n == 0:
-        p_exceed = 1.0 if mtd > LIMIT_KWH else 0.0
+        p_exceed = 1.0 if mtd > limit else 0.0
     elif spread == 0:
-        p_exceed = 1.0 if proj > LIMIT_KWH else 0.0
+        p_exceed = 1.0 if proj > limit else 0.0
     else:
-        p_exceed = 1 - phi((LIMIT_KWH - proj) / spread)
+        p_exceed = 1 - phi((limit - proj) / spread)
 
     cross_date, cum = None, mtd
-    if mtd >= LIMIT_KWH:
+    if mtd >= limit:
         cross_date = current_rows[-1]["date"]
     else:
         for x, e in zip(remaining, daily_exp):
             cum += e
-            if cum >= LIMIT_KWH:
+            if cum >= limit:
                 cross_date = x.isoformat()
                 break
     return {"mtd": mtd, "proj": proj, "low": proj - 1.28 * spread, "high": proj + 1.28 * spread,
@@ -226,15 +228,16 @@ def week_buckets(history_daily, current_rows, upto):
     return out
 
 
-def weekly_report(day, current_all, hist_months, history_daily, patterns, y, m):
+def weekly_report(day, current_all, hist_months, history_daily, patterns, y, m, limit=None):
+    limit = LIMIT_KWH if limit is None else limit
     rows = current_all[:day]
     week_rows = rows[-7:]
-    pred = predict_month(rows, patterns, y, m)
+    pred = predict_month(rows, patterns, y, m, limit=limit)
     proj_bill = pred["proj"] * TARIFF_SGD_PER_KWH
     last_bill, prev_bill = hist_months[-1]["bill_sgd"], hist_months[-2]["bill_sgd"]
     avg2 = (last_bill + prev_bill) / 2
-    mood = mood_for(pred["proj"] / LIMIT_KWH)
-    if pred["mtd"] >= LIMIT_KWH:
+    mood = mood_for(pred["proj"] / limit)
+    if pred["mtd"] >= limit:
         mood = "angry"
 
     # daily check: each day vs what is normal for that weekday
@@ -265,9 +268,9 @@ def weekly_report(day, current_all, hist_months, history_daily, patterns, y, m):
     top = [a for a in rank if a["tracked"]][:3]
 
     # insights (plain-language lines the app can show)
-    diff = pred["proj"] - LIMIT_KWH
+    diff = pred["proj"] - limit
     ins = [(f"On track for {pred['proj']:.0f} kWh this month, "
-            f"{abs(diff):.0f} kWh {'over' if diff > 0 else 'under'} your {LIMIT_KWH:.0f} kWh limit "
+            f"{abs(diff):.0f} kWh {'over' if diff > 0 else 'under'} your {limit:.0f} kWh limit "
             f"({pred['p_exceed'] * 100:.0f}% chance of exceeding it).")]
     chg = (proj_bill / last_bill - 1) * 100
     ins.append(f"Projected bill ${proj_bill:.2f} is {chg:+.0f}% vs last month (${last_bill:.2f}) "
@@ -284,12 +287,12 @@ def weekly_report(day, current_all, hist_months, history_daily, patterns, y, m):
 
     return {
         "week": day // 7, "report_date": rows[-1]["date"], "days_of_data": day,
-        "month_to_date_kwh": r2(pred["mtd"]), "limit_kwh": LIMIT_KWH,
-        "pct_of_limit_used": r2(pred["mtd"] / LIMIT_KWH * 100),
+        "month_to_date_kwh": r2(pred["mtd"]), "limit_kwh": limit,
+        "pct_of_limit_used": r2(pred["mtd"] / limit * 100),
         "prediction": {
             "end_of_month_kwh": r2(pred["proj"]),
             "range_80pct_kwh": [r2(pred["low"]), r2(pred["high"])],
-            "will_exceed_limit": pred["proj"] > LIMIT_KWH,
+            "will_exceed_limit": pred["proj"] > limit,
             "exceed_by_kwh": r2(max(0.0, diff)),
             "exceed_probability_pct": r2(pred["p_exceed"] * 100),
             "estimated_limit_crossing_date": pred["cross_date"],
@@ -310,19 +313,20 @@ def weekly_report(day, current_all, hist_months, history_daily, patterns, y, m):
 
 
 # ----------------------------------------------------------------------------- monthly summary
-def monthly_summary(rows, hist_months, patterns, reports, y, m):
+def monthly_summary(rows, hist_months, patterns, reports, y, m, limit=None):
     """Month-end report: how the month actually finished vs the limit, the bills, and the weekly forecasts."""
+    limit = LIMIT_KWH if limit is None else limit
     n = len(rows)
     total = sum(r["kwh"] for r in rows)
     bill = total * TARIFF_SGD_PER_KWH
     last, prev = hist_months[-1], hist_months[-2]
     avg2_bill = (last["bill_sgd"] + prev["bill_sgd"]) / 2
-    diff = total - LIMIT_KWH
+    diff = total - limit
 
     cum, cross = 0.0, None
     for r in rows:
         cum += r["kwh"]
-        if cross is None and cum >= LIMIT_KWH:
+        if cross is None and cum >= limit:
             cross = r["date"]
 
     apps = sum_apps(rows)
@@ -355,7 +359,7 @@ def monthly_summary(rows, hist_months, patterns, reports, y, m):
                  "predicted_kwh": rep["prediction"]["end_of_month_kwh"],
                  "actual_kwh": r2(total),
                  "error_pct": r2((rep["prediction"]["end_of_month_kwh"] / total - 1) * 100),
-                 "called_exceed_correctly": rep["prediction"]["will_exceed_limit"] == (total > LIMIT_KWH)}
+                 "called_exceed_correctly": rep["prediction"]["will_exceed_limit"] == (total > limit)}
                 for rep in reports]
 
     chart = [{"month": h["month"], "avg_daily_kwh": r2(h["kwh"] / h["days"]), "appliance_kwh": h["appliance_kwh"]}
@@ -365,7 +369,7 @@ def monthly_summary(rows, hist_months, patterns, reports, y, m):
 
     insights = [
         (f"You used {total:.0f} kWh in {y}-{m:02d}, {abs(diff):.0f} kWh {'over' if diff > 0 else 'under'} "
-         f"your {LIMIT_KWH:.0f} kWh limit ({total / LIMIT_KWH * 100:.0f}% of it)"
+         f"your {limit:.0f} kWh limit ({total / limit * 100:.0f}% of it)"
          + (f"; the limit was crossed on {cross}." if cross else ".")),
         (f"Your bill was ${bill:.2f}: {(bill / last['bill_sgd'] - 1) * 100:+.0f}% vs last month "
          f"(${last['bill_sgd']:.2f}) and {(bill / avg2_bill - 1) * 100:+.0f}% vs your 2-month average."),
@@ -379,8 +383,8 @@ def monthly_summary(rows, hist_months, patterns, reports, y, m):
 
     return {
         "month": f"{y}-{m:02d}", "days": n, "complete": n == days_in(y, m),
-        "total_kwh": r2(total), "limit_kwh": LIMIT_KWH, "pct_of_limit": r2(total / LIMIT_KWH * 100),
-        "exceeded_limit": total > LIMIT_KWH, "exceeded_by_kwh": r2(max(0.0, diff)),
+        "total_kwh": r2(total), "limit_kwh": limit, "pct_of_limit": r2(total / limit * 100),
+        "exceeded_limit": total > limit, "exceeded_by_kwh": r2(max(0.0, diff)),
         "limit_crossed_on": cross, "avg_daily_kwh": r2(total / n),
         "bill": {"total_sgd": r2(bill), "last_month_sgd": last["bill_sgd"], "two_months_ago_sgd": prev["bill_sgd"],
                  "change_vs_last_month_pct": r2((bill / last["bill_sgd"] - 1) * 100),
@@ -430,7 +434,8 @@ LIVE_SCENARIOS = [
 ]
 
 
-def simulate_live(sc, current_all, patterns, background_w, y, m):
+def simulate_live(sc, current_all, patterns, background_w, y, m, limit=None):
+    limit = LIMIT_KWH if limit is None else limit
     day = sc["day"]
     n_days = days_in(y, m)
     mtd_start = sum(r["kwh"] for r in current_all[:day - 1])
@@ -466,16 +471,16 @@ def simulate_live(sc, current_all, patterns, background_w, y, m):
                     alerts.append({"t_min": minute, "type": "left_on", "appliance": n,
                                    "message": f"{n} has been on for {hrs:.0f}h"})
         total = mtd_start + kwh_today
-        if crossed_at is None and total >= LIMIT_KWH:
+        if crossed_at is None and total >= limit:
             crossed_at = minute
             alerts.append({"t_min": minute, "type": "limit_crossed", "appliance": None,
-                           "message": f"Monthly limit of {LIMIT_KWH:.0f} kWh exceeded"})
+                           "message": f"Monthly limit of {limit:.0f} kWh exceeded"})
 
         if minute % TICK_MIN == 0 or minute == 24 * 60 - 1:
             elapsed = max((day - 1) + minute / 1440, 0.05)
             trend = 1 + min(1.0, elapsed / 14) * ((total / elapsed) / hist_avg - 1)
             proj = total + max(0.0, n_days - elapsed) * hist_avg * trend
-            mood = "angry" if total >= LIMIT_KWH else mood_for(proj / LIMIT_KWH)
+            mood = "angry" if total >= limit else mood_for(proj / limit)
             ticks.append({
                 "t_min": minute, "clock": f"{minute // 60:02d}:{minute % 60:02d}",
                 "total_watts": round(sum(draw(n) for n in APPLIANCES) + background_w),
@@ -484,12 +489,12 @@ def simulate_live(sc, current_all, patterns, background_w, y, m):
                                for n, s in state.items() if s["state"] != "off" or kwh_app[n] > 0},
                 "kwh_month_to_date": round(total, 3), "projected_monthly_kwh": round(proj, 1),
                 "projected_bill_sgd": r2(proj * TARIFF_SGD_PER_KWH),
-                "pct_of_limit_projected": round(proj / LIMIT_KWH * 100, 1),
-                "over_limit": total >= LIMIT_KWH, "mood": mood, "led": LED[mood], "buzzer": total >= LIMIT_KWH,
+                "pct_of_limit_projected": round(proj / limit * 100, 1),
+                "over_limit": total >= limit, "mood": mood, "led": LED[mood], "buzzer": total >= limit,
             })
     return {
         "id": sc["id"], "description": sc["description"], "day_of_month": day,
-        "kwh_month_to_date_at_start": r2(mtd_start), "limit_kwh": LIMIT_KWH,
+        "kwh_month_to_date_at_start": r2(mtd_start), "limit_kwh": limit,
         "incoming_payloads": payloads, "alerts": alerts, "ticks": ticks,
         "summary": {
             "kwh_today": round(kwh_today, 3),

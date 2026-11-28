@@ -12,8 +12,13 @@ plug nodes --POST {"plug","watts"}--> ESP32 hub (192.168.4.1) --POST /api/readin
 
 ```
 energy-starter/
-├── app.py                      # Flask backend + API (unchanged API)
-├── templates/index.html        # dashboard
+├── app.py                      # Flask backend + API
+├── model/
+│   ├── simulate_usage.py       # prediction model (run it to regenerate simulation.json)
+│   ├── engine.py               # app-facing layer: model + today's live readings
+│   ├── baselines.json          # monthly kWh limit per planning area / flat type
+│   └── simulation.json         # precomputed demo output (reference)
+├── templates/index.html        # dashboard (daily/weekly/monthly.html come with the dashboards branch)
 ├── static/                     # Bootstrap + Chart.js copies, so the page works offline
 │   ├── bootstrap.min.css
 │   └── chart.umd.js
@@ -84,10 +89,26 @@ Join the phone to **EnergyHub** and open `http://192.168.4.2:5000` (your laptop'
 | Method | Path | Body / returns |
 | --- | --- | --- |
 | POST | hub `/reading` | `{"plug":"fridge","watts":90.2}` (from plug nodes) |
-| POST | Flask `/api/readings` | same JSON (from the hub). The server adds the timestamp |
+| POST | Flask `/api/readings` | same JSON (from the hub), or the phone-page payload `{"appliance":"AC","watts":1150,"state":"on"}` (`state` `"off"` is stored as 0 W). The server adds the timestamp |
 | GET | Flask `/api/latest` | latest watts per plug, plus `online` (seen in the last 15 s) |
-| GET | Flask `/api/forecast` | kWh and cost so far this month, projected month-end kWh and cost, kWh per plug |
+| GET / POST | Flask `/api/settings` | GET: saved household + area/flat-type options. POST `{"area":"PUNGGOL","flat_type":"four_rm"}` (`one_to_two_rm`, `three_rm`, `four_rm`, `five_rm_exec`) |
+| GET | Flask `/api/forecast` | month-to-date and projected kWh/cost, 80% range, limit, % used, exceed probability, crossing date, `mood`/`led`/`buzzer`, bill vs last months, running cost per hour, kWh per plug (month and today) |
+| GET | Flask `/api/report/daily` | today so far vs a usual day for this weekday, per-appliance kWh/cost/watts, last 7 days' check, insights |
+| GET | Flask `/api/report/weekly?week=N` | the model's weekly report for a completed week (default: latest). Same shape as `weekly_reports[i]` in `model/simulation.json` |
+| GET | Flask `/api/report/monthly` | the model's monthly summary over the completed days so far (`complete: false` until month end) + `history_months`. Same shape as `monthly_summary` in `model/simulation.json` |
+
+The pages `/daily`, `/weekly` and `/monthly` render `templates/daily.html`, `weekly.html` and `monthly.html` when they exist, and show a placeholder until then. Those pages only need to `fetch()` the matching `/api/report/...` endpoint.
 
 ## About the forecast
 
-The projection is the average power so far multiplied by the length of the month. With only a few minutes of data it jumps around a lot. Record a day or more before the demo, and set `TARIFF_SGD_PER_KWH` in `app.py` to the current SP Group tariff.
+The forecast comes from the prediction model in `model/` and runs in **hybrid** mode:
+
+- On first visit the dashboard asks for the planning area and flat type. The monthly **limit** is that average from `baselines.json` (it falls back to the area average, marked "estimate", when there's no figure for that flat type).
+- The household **before today is synthetic**. The model generates 2 months of seeded history (Sep–Oct 2026) and Nov 1–27, scaled to the chosen flat type. The calendar is pinned to the model's "today", 28 Nov 2026.
+- **Today is real**: kWh from the plug readings since midnight, plus an estimated untracked background load (kitchen, misc).
+- Projection = month so far + the rest of today at the **current** live draw + the remaining days at the learned weekday average × this month's trend. Switching an appliance on or off changes the projection and mood on the next refresh.
+- Mood: projected/limit < 0.90 happy, < 1.00 neutral, < 1.10 worried, otherwise angry. It's also angry, with `buzzer: true`, once the limit is actually crossed.
+
+The tariff (`TARIFF_SGD_PER_KWH` in `model/simulate_usage.py`) is the SP Group Q4 2026 rate including GST.
+
+**Hub / phone page:** re-send each appliance's current state at least every 10 s, not only when it changes. Otherwise the plug shows offline after 15 s, and gaps longer than 60 s are not counted as energy.
