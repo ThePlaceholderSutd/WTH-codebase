@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Home Energy — Smart Home Energy Monitor</title>
+<style>
+  :root {
+    --bg: #080d19;
+    --card: #11192c;
+    --card-inner: #0b1120;
+    --border: #1e2d4a;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --color-x: #27834b; /* Actual household usage */
+    --color-y: #bd651d; /* Forecast */
+    --color-z: #67737b; /* Monthly target */
+    --blue: #3b82f6;
+    --red: #ef4444;
+  }
+
+  * {
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    margin: 0;
+    padding: 14px;
+    background: var(--bg);
+    color: var(--text);
+    max-width: 780px;
+    margin-inline: auto;
+  }
+
+  /* TOP BAR */
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+  .brand {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.4px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .brand span { color: var(--color-x); }
+  .live-badge {
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.15);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    animation: pulse 1.4s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.35; transform: scale(0.85); }
+  }
+
+  /* FEATURE 1: HERO LIVE TOTAL KWH & RUNNING SGD BILL */
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 540px) {
+    .hero-grid { grid-template-columns: 1fr; }
+  }
+  .hero-card {
+    background: linear-gradient(145deg, #111c33, #0d1526);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .micro-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.65px;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .hero-kwh {
+    font-size: 36px;
+    font-weight: 900;
+    letter-spacing: -1px;
+    color: #34d399;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+  .hero-bill {
+    font-size: 32px;
+    font-weight: 900;
+    letter-spacing: -0.8px;
+    color: #f8fafc;
+    line-height: 1.05;
+    font-variant-numeric: tabular-nums;
+  }
+  .hero-sub {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 8px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .hero-sub strong { color: #e2e8f0; }
+
+  /* FEATURE 2: EXPRESSIVE SPRITE & COLOR-CODED BANNER */
+  .sprite-banner {
+    border-radius: 18px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: background 0.35s ease, border-color 0.35s ease;
+  }
+  .sprite-banner.happy {
+    background: linear-gradient(135deg, #064e3b, #065f46);
+    border-color: rgba(52, 211, 153, 0.45);
+  }
+  .sprite-banner.watch {
+    background: linear-gradient(135deg, #78350f, #92400e);
+    border-color: rgba(251, 191, 36, 0.45);
+  }
+  .sprite-banner.alert {
+    background: linear-gradient(135deg, #7f1d1d, #991b1b);
+    border-color: rgba(248, 113, 113, 0.5);
+  }
+  .sprite-frame {
+    width: 66px;
+    height: 66px;
+    border-radius: 16px;
+    background: rgba(8, 13, 25, 0.45);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .sprite-svg {
+    width: 50px;
+    height: 50px;
+    animation: bob 2.2s ease-in-out infinite;
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-3px); }
+  }
+  .banner-title {
+    font-size: 14px;
+    font-weight: 800;
+    margin-bottom: 3px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .mood-pill {
+    font-size: 10.5px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.3);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .banner-desc {
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: rgba(255, 255, 255, 0.92);
+  }
+
+  /* CARD CONTAINER */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+
+  /* FEATURE 3: INTERACTIVE LINE CHART + TIMELINE TOGGLE */
+  .chart-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .section-title {
+    font-size: 15.5px;
+    font-weight: 800;
+  }
+  .timeline-tabs {
+    display: inline-flex;
+    background: var(--card-inner);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 4px;
+    gap: 4px;
+  }
+  .tab-btn {
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 7px 14px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .tab-btn.active {
+    background: var(--blue);
+    color: #fff;
+  }
+
+  /* THREE-COLOR LEGEND */
+  .legend-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    margin-bottom: 10px;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+  }
+  .swatch-x { width: 18px; height: 3px; background: var(--color-x); border-radius: 2px; }
+  .swatch-y { width: 18px; height: 0; border-top: 3px dashed var(--color-y); }
+  .swatch-z { width: 18px; height: 0; border-top: 3px dotted var(--color-z); }
+
+  /* VIEW-SPECIFIC SUMMARY KPI STRIP */
+  .view-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .kpi-box {
+    background: var(--card-inner);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .kpi-lbl {
+    font-size: 10.5px;
+    color: var(--muted);
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .kpi-val {
+    font-size: 17px;
+    font-weight: 800;
+    margin-top: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi-note {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
+
+  /* CANVAS GRAPH */
+  .canvas-box {
+    position: relative;
+    width: 100%;
+    height: 235px;
+    background: var(--card-inner);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    cursor: crosshair;
+  }
+  .chart-tooltip {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    background: rgba(8, 13, 25, 0.92);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    color: #e2e8f0;
+    pointer-events: none;
+  }
+
+  /* BELOW-GRAPH SUB-PANEL (CHANGES PER DAILY / WEEKLY / MONTHLY TAB) */
+  .sub-panel {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .sub-panel-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .mini-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 10px;
+    background: var(--card-inner);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 6px;
+    font-size: 12.5px;
+    gap: 8px;
+  }
+  .bar-track {
+    height: 5px;
+    background: #1e293b;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-top: 5px;
+  }
+  .bar-fill {
+    height: 100%;
+    background: var(--color-x);
+    border-radius: 999px;
+  }
+
+  /* FEATURE 4: RANKED LIST OF CONNECTED APPLIANCES + REMOTE CONTROL */
+  .app-card {
+    background: var(--card-inner);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 9px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .app-left {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    flex: 1;
+    min-width: 210px;
+  }
+  .rank-badge {
+    background: #1e293b;
+    color: #cbd5e1;
+    font-size: 11px;
+    font-weight: 800;
+    padding: 3px 7px;
+    border-radius: 7px;
+    margin-top: 2px;
+  }
+  .app-name {
+    font-size: 14.5px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+  }
+  .status-dot.on { background: #10b981; box-shadow: 0 0 8px #10b981; }
+  .status-dot.off { background: #475569; }
+  .app-metrics {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 3px;
+    line-height: 1.45;
+  }
+  .bench-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+  }
+  .tag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 6px;
+  }
+  .tag.good { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; }
+  .tag.bad  { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+  .tag.neutral { background: rgba(148, 163, 184, 0.15); color: #cbd5e1; }
+
+  .remote-btn {
+    padding: 10px 14px;
+    border-radius: 11px;
+    border: none;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    min-width: 112px;
+    transition: transform 0.1s, opacity 0.2s;
+  }
+  .remote-btn:active { transform: scale(0.97); }
+  .remote-btn.turn-off {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+    border: 1px solid rgba(239, 68, 68, 0.45);
+  }
+  .remote-btn.turn-on {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+    border: 1px solid rgba(16, 185, 129, 0.45);
+  }
+
+  /* DEMO & HOUSEHOLD SETTINGS BAR */
+  .controls-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+  }
+  select, .demo-btn {
+    background: var(--card-inner);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* Calm, chart-first energy dashboard styling. */
+  :root {
+    --bg: #f7f9f7;
+    --card: #ffffff;
+    --card-inner: #fbfcfb;
+    --border: #e4e9e5;
+    --text: #202923;
+    --muted: #68736c;
+    --color-x: #35a86b;
+    --color-y: #e88932;
+    --color-z: #7b78d1;
+    --blue: #4476aa;
+    --red: #af4d48;
+    --cost-accent: #c28120;
+    --appliance-on: #08a887;
+    --appliance-off: #a5b1b6;
+    --ranking-accent: #5878d4;
+    --status-good: #408b62;
+    --status-bad: #d15d52;
+  }
+  body[data-timeline="daily"] { --view-accent:#159e9c; --view-tint:#e3f6f4; --view-ink:#08706f; }
+  body[data-timeline="weekly"] { --view-accent:#487ce0; --view-tint:#eaf0ff; --view-ink:#315bb3; }
+  body[data-timeline="monthly"] { --view-accent:#b6539c; --view-tint:#f8eaf4; --view-ink:#883d76; }
+  body {
+    max-width: 1060px;
+    padding: 28px 24px 48px;
+    color: var(--text);
+    background: var(--bg);
+    font-family: Roboto, "Google Sans", Arial, sans-serif;
+  }
+  .topbar { margin-bottom: 24px; }
+  .brand { font-size: 20px; letter-spacing: -.25px; color: #202923; }
+  .brand span { color: #60877b; }
+  .live-badge {
+    background: #e7f1f2; color: #477685; border: 0;
+    font-size: 12px; padding: 6px 10px;
+  }
+  .pulse-dot { animation: none; width: 7px; height: 7px; background:#5a8994; }
+  .hero-grid { grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+  .hero-card {
+    min-height: 144px; background: #fff; border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; box-shadow: 0 1px 2px rgba(30,50,35,.04);
+  }
+  .micro-label { color: #68736c; letter-spacing: .35px; font-size: 11px; }
+  .hero-kwh { color: #1299a5; font-size: 38px; }
+  .hero-bill { color: #d27758; font-size: 34px; }
+  .hero-sub { color: #68736c; }
+  .hero-sub strong { color: #303a33; }
+  .sprite-banner {
+    background: #edf5ee; border: 1px solid #d8e8da; border-radius: 12px;
+    color: #26352a; margin-bottom: 18px; padding: 12px 16px;
+  }
+  .sprite-banner.happy { background:#e5f7eb; border-color:#aadbb7; }
+  .sprite-banner.watch { background:#fff4d6; border-color:#efce77; }
+  .sprite-banner.alert { background:#ffe9e5; border-color:#efb4aa; }
+  .sprite-frame {
+    width: 42px; height: 42px; border-radius: 50%; background: #e5f3e9;
+    border: 0; color: #4f7659;
+  }
+  .sprite-svg { width: 32px; height: 32px; animation: none; }
+  .banner-title { color: #26352a; font-size: 14px; }
+  .mood-pill { font-size: 9px; }
+  .sprite-banner.happy .mood-pill { color:#34764d; background:#d3efdc; }
+  .sprite-banner.watch .mood-pill { color:#9a6e12; background:#f8e6ac; }
+  .sprite-banner.alert .mood-pill { color:#ae4f46; background:#f8d5cf; }
+  .banner-desc { color: #59675c; }
+  .card {
+    background: #fff; border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 2px rgba(30,50,35,.035);
+  }
+  .section-title { font-size: 16px; font-weight: 600; color: #202923; }
+  .view-heading { display:flex; align-items:center; gap:12px; margin:0 0 18px; }
+  .view-heading h1 { margin:0; font-size:24px; letter-spacing:-.45px; font-weight:600; color:var(--view-accent); }
+  .view-chip { padding:5px 10px; border-radius:999px; background:var(--view-tint); color:var(--view-ink); font-size:11px; font-weight:700; }
+  .chart-top { margin-bottom: 18px; }
+  .timeline-tabs { background: #f1f4f1; border: 0; border-radius: 8px; padding: 3px; }
+  .tab-btn { color: #59635c; border-radius: 6px; padding: 7px 13px; font-weight: 600; }
+  .tab-btn.active { background: var(--view-accent); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .legend-bar { color: #59635c; gap: 16px; }
+  .canvas-box {
+    height: 290px; background: #fff; border: 0; border-radius: 0;
+    border-bottom: 1px solid #e6eae6; overflow: visible;
+  }
+  .chart-tooltip {
+    top: 8px; left: 54px; background: #fff; color: #3c463f;
+    border: 1px solid #e0e5e0; box-shadow: 0 1px 3px rgba(0,0,0,.08); border-radius: 6px;
+  }
+  .sub-panel { border-top: 1px solid #edf0ed; }
+  .kpi-box, .mini-row, .app-card {
+    background: #fff; border: 1px solid #e8ece8; border-radius: 9px;
+  }
+  .kpi-val { color: #26352a; }
+  .ledger-list { max-height: 360px; overflow-y: auto; }
+  .ledger-row {
+    display: grid; grid-template-columns: minmax(150px, 1fr) auto auto;
+    align-items: center; gap: 14px; padding: 12px 2px;
+    border-bottom: 1px solid #edf0ed; font-size: 13px;
+  }
+  .ledger-row:last-child { border-bottom: 0; }
+  .ledger-head { display:grid; grid-template-columns:minmax(150px,1fr) auto auto; gap:14px; padding:0 2px 7px; color:#68736c; font-size:10px; text-transform:uppercase; letter-spacing:.4px; }
+  .ledger-title { font-weight: 600; color: #303a33; }
+  .ledger-meta { margin-top: 3px; font-size: 11px; color: #68736c; }
+  .ledger-amount { font-variant-numeric: tabular-nums; text-align: right; }
+  .ledger-empty { color: #68736c; padding: 16px 0; font-size: 13px; }
+  .bar-track { background: #edf1ed; }
+  .bar-fill { background:var(--ranking-accent); }
+  .app-card { padding: 14px 16px; margin-bottom: 8px; }
+  .appliance-form { display:grid; grid-template-columns:1.3fr 1fr 1fr auto; align-items:end; gap:10px; margin:14px 0; }
+  .appliance-form label { display:grid; gap:5px; color:#68736c; font-size:11px; font-weight:700; }
+  .appliance-form input { width:100%; min-width:0; padding:10px 11px; border:1px solid #dfe5df; border-radius:7px; color:#303a33; background:#fff; font:inherit; font-size:13px; }
+  .add-appliance-btn { padding:10px 14px; border:0; border-radius:7px; color:#fff; background:#11866b; font-weight:700; cursor:pointer; }
+  .empty-appliances { padding:18px 12px; border:1px dashed #b9cbc1; border-radius:8px; color:#68736c; text-align:center; font-size:13px; }
+  @media (max-width:650px) { .appliance-form { grid-template-columns:1fr 1fr; } }
+  .rank-badge { background: #f0f3f0; color: #58635b; }
+  .status-dot.on { background:var(--appliance-on); box-shadow:none; }
+  .status-dot.off { background:var(--appliance-off); }
+  .tag.good { background: #e1f3e7; color: var(--status-good); }
+  .tag.bad { background: #ffe8e3; color: var(--status-bad); }
+  .tag.neutral { background: #f0f2f0; color: #59635c; }
+  .remote-btn { border-radius: 7px; font-weight: 600; min-width: 104px; }
+  .remote-btn.turn-off { background: #fff; color: #b3261e; border: 1px solid #dadfda; }
+  .remote-btn.turn-on { background:var(--appliance-on); color:#fff; border:1px solid var(--appliance-on); }
+  .appliance-switch { display:flex; align-items:center; gap:9px; }
+  .power-switch { position:relative; width:46px; height:26px; padding:0; border:0; border-radius:999px; cursor:pointer; transition:background .18s ease; }
+  .power-switch.is-on { background:var(--appliance-on); }
+  .power-switch.is-off { background:var(--appliance-off); }
+  .power-switch span { position:absolute; top:3px; left:3px; width:20px; height:20px; background:#fff; border-radius:50%; box-shadow:0 1px 3px rgba(0,0,0,.2); transition:transform .18s ease; }
+  .power-switch.is-on span { transform:translateX(20px); }
+  .power-switch:focus-visible { outline:3px solid #738ae8; outline-offset:2px; }
+  .switch-label { min-width:27px; color:#58635b; font-size:12px; font-weight:700; }
+  select, .demo-btn { background: #fff; color: #303a33; border-color: #dfe5df; border-radius: 7px; }
+  @media (max-width: 620px) {
+    body { padding: 18px 14px 32px; }
+    .hero-grid { grid-template-columns: 1fr; }
+    .card { padding: 16px; }
+    .canvas-box { height: 245px; }
+  }
+</style>
+</head>
+<body data-timeline="weekly">
+
+  <!-- TOP HEADER -->
+  <div class="topbar">
+    <div class="brand">Home <span>Energy</span></div>
+    <div class="live-badge"><span class="pulse-dot"></span><span id="connStatus">Live Hub Synced</span></div>
+  </div>
+
+  <div class="view-heading">
+    <h1>Weekly</h1><span class="view-chip">This week · progress & forecast</span>
+  </div>
+
+  <!-- FEATURE 1: TOTAL HOUSEHOLD KWH SO FAR & RUNNING SGD BILL -->
+  <div class="hero-grid">
+    <div class="hero-card">
+      <div class="micro-label">Total Household Usage So Far (Live)</div>
+      <div id="heroTotalKwh" class="hero-kwh">0.000 kWh</div>
+      <div class="hero-sub">
+        <span>Active Draw: <strong id="heroLiveWatts">0 W</strong></span>
+        <span>Tracking since: <strong id="heroDayLabel">Starting…</strong></span>
+      </div>
+    </div>
+
+    <div class="hero-card">
+      <div class="micro-label">Running SGD Bill (SP Group S$0.3116/kWh)</div>
+      <div id="heroRunningBill" class="hero-bill">S$0.00</div>
+      <div class="hero-sub">
+        <span>Monthly Limit: <strong id="heroLimitLabel">380.7 kWh</strong></span>
+        <span>Limit Used: <strong id="heroLimitPct">0.0%</strong></span>
+      </div>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="ledgerHeading">
+    <div class="chart-top">
+      <div>
+        <div class="section-title" id="ledgerHeading">Energy transactions</div>
+        <div style="font-size:12px;color:var(--muted);">Hourly usage entries are saved on this device and kept in the ledger.</div>
+      </div>
+      <div class="micro-label" id="ledgerCount" style="margin:0;">0 entries</div>
+    </div>
+    <div class="ledger-head"><span>Transaction</span><span>Usage</span><span>Cost</span></div>
+    <div id="transactionLedger" class="ledger-list" aria-live="polite"></div>
+  </section>
+
+  <!-- FEATURE 2: EXPRESSIVE SPRITE & COLOR-CODED BENCHMARK BANNER -->
+  <div id="spriteBanner" class="sprite-banner happy">
+    <div class="sprite-frame" id="spriteFrame"></div>
+    <div>
+      <div class="banner-title">
+        <span id="bannerHeadline">Healthy Energy Pace</span>
+        <span id="bannerPill" class="mood-pill">HAPPY</span>
+      </div>
+      <div id="bannerMessage" class="banner-desc">
+        Calculating real-time household usage against Singapore benchmarks...
+      </div>
+    </div>
+  </div>
+
+  <!-- FEATURE 3: INTERACTIVE LINE CHART (DAILY / WEEKLY / MONTHLY) -->
+  <div class="card">
+    <div class="chart-top">
+      <div>
+        <div class="section-title" id="chartTitle">Daily Electricity Usage (Hour-by-Hour)</div>
+        <div style="font-size:12px;color:var(--muted);" id="chartSubtitle">
+          Cumulative kWh tracked across today's 24-hour cycle
+        </div>
+      </div>
+
+      <div class="timeline-tabs">
+        <a class="tab-btn" id="navDaily" href="daily.html">Daily</a>
+        <a class="tab-btn" id="navWeekly" href="weekly.html">Weekly</a>
+        <a class="tab-btn" id="navMonthly" href="monthly.html">Monthly</a>
+      </div>
+    </div>
+
+    <!-- THREE-COLOR SYSTEM LEGEND -->
+    <div class="legend-bar">
+      <div class="legend-item"><span class="swatch-x"></span> Energy used</div>
+      <div class="legend-item"><span class="swatch-y"></span> Month-end estimate</div>
+      <div class="legend-item"><span class="swatch-z"></span> Household benchmark</div>
+    </div>
+
+    <!-- VIEW-SPECIFIC KPI CARDS -->
+    <div class="view-kpis" id="viewKpiStrip"></div>
+
+    <!-- LINE GRAPH CANVAS -->
+    <div class="canvas-box">
+      <canvas id="energyChart"></canvas>
+      <div class="chart-tooltip" id="chartTooltip">Hover or tap along the curve to inspect values</div>
+    </div>
+
+    <!-- DYNAMIC SUB-PANEL BELOW THE GRAPH -->
+    <div class="sub-panel" id="belowGraphPanel"></div>
+  </div>
+
+  <!-- FEATURE 4: RANKED LIST OF CONNECTED APPLIANCES + REMOTE TURN ON/OFF -->
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px;">
+      <div>
+        <div class="section-title">Connected Appliances (Ranked by Usage)</div>
+        <div style="font-size:12px;color:var(--muted);">
+          Individual kWh, projected 30-day cost, benchmark variance & remote switch
+        </div>
+      </div>
+    </div>
+    <form class="appliance-form" onsubmit="addAppliance(event)">
+      <label>Appliance name<input id="newApplianceName" maxlength="32" placeholder="e.g. Desk fan" required></label>
+      <label>Active power (W)<input id="newApplianceWatts" type="number" min="1" max="30000" step="1" placeholder="e.g. 45" required></label>
+      <label>Monthly target (kWh, optional)<input id="newApplianceBenchmark" type="number" min="0" max="10000" step="0.1" placeholder="Optional"></label>
+      <button class="add-appliance-btn" type="submit">Add appliance</button>
+    </form>
+    <div id="rankedApplianceList"></div>
+  </div>
+
+  <!-- SIMULATION & HOUSEHOLD CONFIGURATION -->
+  <div class="card">
+    <div class="micro-label" style="margin-bottom:8px;">Household settings</div>
+    <div class="controls-bar">
+      <select id="dwellingSelect" onchange="changeDwelling(this.value)">
+        <option value="1-2_room_hdb">1–2 Room HDB (175.7 kWh)</option>
+        <option value="3_room_hdb">3-Room HDB (276.1 kWh)</option>
+        <option value="4_room_hdb" selected>4-Room HDB (380.7 kWh)</option>
+        <option value="5_room_exec_hdb">5-Room HDB (464.0 kWh)</option>
+        <option value="condo">Condominium (522.0 kWh)</option>
+        <option value="landed">Landed Property (1,208.2 kWh)</option>
+      </select>
+
+      <select id="stageSelect" onchange="toggleHistoryStage(this.value)">
+        <option value="month2" selected>Month 2+ (Has Prev Month)</option>
+        <option value="month1">Month 1 (SG Benchmark Only)</option>
+      </select>
+
+      <select id="speedSelect" onchange="simSpeed = parseFloat(this.value)">
+        <option value="1">1x Real-Time</option>
+        <option value="120">120x (1m = 2h)</option>
+        <option value="1800">1800x Demo Speed</option>
+      </select>
+    </div>
+  </div>
+
+<script>
+  // =====================================================================
+  // SINGAPORE ENERGY CONSTANTS (SP GROUP Q4 2026 & EMA / NEA BENCHMARKS)
+  // =====================================================================
+  const TARIFF_SGD = 0.3116;
+
+  const SG_DWELLINGS = {
+    "1-2_room_hdb": { label: "1–2 Room HDB", limitKwh: 175.7 },
+    "3_room_hdb":   { label: "3-Room HDB",   limitKwh: 276.1 },
+    "4_room_hdb":   { label: "4-Room HDB",   limitKwh: 380.7 },
+    "5_room_exec_hdb": { label: "5-Room HDB", limitKwh: 464.0 },
+    "condo":        { label: "Condominium",  limitKwh: 522.0 },
+    "landed":       { label: "Landed",       limitKwh: 1208.2 }
+  };
+
+  // =====================================================================
+  // APPLICATION STATE (usage starts at zero and is kept in this browser)
+  // =====================================================================
+  let currentTimeline = document.body.dataset.timeline || "daily";
+  let dwellingKey = "4_room_hdb";
+  let hasPreviousMonth = true;
+  let simSpeed = 1; // Track energy at real time by default
+  let hoverIndex = null;
+
+  const usageStorageKey = "homeEnergyUsageV2";
+  let savedUsage = {};
+  try { savedUsage = JSON.parse(localStorage.getItem(usageStorageKey) || "{}"); } catch (_) {}
+  if (!savedUsage.startedAt) {
+    savedUsage.startedAt = Date.now();
+    savedUsage.appliances = {};
+    savedUsage.transactions = [{
+      id: `start-${savedUsage.startedAt}`,
+      timestamp: savedUsage.startedAt,
+      title: "Energy tracking started",
+      details: "Opening balance: 0.000 kWh",
+      kwh: 0,
+      cost: 0
+    }];
+  }
+  savedUsage.transactions ||= [];
+  if (!savedUsage.transactions.length) {
+    savedUsage.transactions.push({
+      id: `start-${savedUsage.startedAt}`,
+      timestamp: savedUsage.startedAt,
+      title: "Energy tracking started",
+      details: "Opening balance saved on this device",
+      kwh: 0,
+      cost: 0
+    });
+  }
+  savedUsage.pendingKwh ||= {};
+  savedUsage.lastUpdatedAt ||= savedUsage.startedAt;
+  savedUsage.lastTransactionAt ||= savedUsage.startedAt;
+  savedUsage.onStates ||= {};
+  savedUsage.applianceConfig ||= [];
+  const localDateKey = date => `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+  const todayKey = localDateKey(new Date());
+  if (savedUsage.dailyKey !== todayKey) {
+    savedUsage.dailyKey = todayKey;
+    savedUsage.dailyHourlyKwh = Array(24).fill(0);
+    Object.values(savedUsage.appliances || {}).forEach(value => {
+      value.todayKwh = 0;
+      value.todayRuntimeHrs = 0;
+    });
+  } else {
+    savedUsage.dailyHourlyKwh ||= Array(24).fill(0);
+  }
+  localStorage.setItem(usageStorageKey, JSON.stringify(savedUsage));
+  let currentDayOfMonth = Math.max(0, (Date.now() - savedUsage.startedAt) / 86400000);
+  let prevMonthTotalKwh = 398.0;
+
+  const unusedApplianceSamples = [
+    {
+      id: "ac",
+      name: "Air Conditioner",
+      icon: "❄️",
+      watts: 1150,
+      on: true,
+      monthKwh: 0,
+      todayKwh: 0,
+      todayRuntimeHrs: 0,
+      sgShare: 0.36,
+      prevMonthKwh: 162.0
+    },
+    {
+      id: "heater",
+      name: "Water Heater",
+      icon: "🚿",
+      watts: 3000,
+      on: false,
+      monthKwh: 0,
+      todayKwh: 0,
+      todayRuntimeHrs: 0,
+      sgShare: 0.21,
+      prevMonthKwh: 84.0
+    },
+    {
+      id: "fridge",
+      name: "Kitchen Fridge",
+      icon: "🧊",
+      watts: 140,
+      on: true,
+      monthKwh: 0,
+      todayKwh: 0,
+      todayRuntimeHrs: 0,
+      sgShare: 0.18,
+      prevMonthKwh: 71.5
+    },
+    {
+      id: "pc",
+      name: "Gaming PC",
+      icon: "🖥️",
+      watts: 480,
+      on: true,
+      monthKwh: 0,
+      todayKwh: 0,
+      todayRuntimeHrs: 0,
+      sgShare: 0.15,
+      prevMonthKwh: 53.0
+    },
+    {
+      id: "tv",
+      name: "Smart TV",
+      icon: "📺",
+      watts: 120,
+      on: false,
+      monthKwh: 0,
+      todayKwh: 0,
+      todayRuntimeHrs: 0,
+      sgShare: 0.10,
+      prevMonthKwh: 27.5
+    }
+  ];
+
+  const appliances = (savedUsage.applianceConfig || []).map(config => {
+    const saved = savedUsage.appliances?.[config.id] || {};
+    return {
+      id: config.id,
+      name: config.name,
+      icon: "🔌",
+      watts: Number(config.watts) || 0,
+      benchmarkKwh: Number(config.benchmarkKwh) || 0,
+      on: Object.hasOwn(savedUsage.onStates, config.id) ? Boolean(savedUsage.onStates[config.id]) : Boolean(config.on),
+      monthKwh: Number(saved.monthKwh) || 0,
+      todayKwh: Number(saved.todayKwh) || 0,
+      todayRuntimeHrs: Number(saved.todayRuntimeHrs) || 0,
+      sgShare: 1 / Math.max((savedUsage.applianceConfig || []).length, 1),
+      prevMonthKwh: Number(config.prevMonthKwh) || 0
+    };
+  });
+
+  // Restore accumulated usage on this browser; a new installation begins at 0 kWh.
+  appliances.forEach(app => {
+    const saved = savedUsage.appliances?.[app.id];
+    if (saved) {
+      app.monthKwh = Number(saved.monthKwh) || 0;
+      app.todayKwh = Number(saved.todayKwh) || 0;
+      app.todayRuntimeHrs = Number(saved.todayRuntimeHrs) || 0;
+    }
+    if (Object.hasOwn(savedUsage.onStates, app.id)) app.on = Boolean(savedUsage.onStates[app.id]);
+  });
+
+  function renderLedger() {
+    const transactions = savedUsage.transactions || [];
+    document.getElementById("ledgerCount").textContent = `${transactions.length} entr${transactions.length === 1 ? "y" : "ies"}`;
+    const ledger = document.getElementById("transactionLedger");
+    if (!transactions.length) {
+      ledger.innerHTML = '<div class="ledger-empty">No energy transactions yet.</div>';
+      return;
+    }
+    ledger.innerHTML = [...transactions].reverse().map(tx => `
+      <div class="ledger-row">
+        <div>
+          <div class="ledger-title">${escapeHtml(tx.title)}</div>
+          <div class="ledger-meta">${new Date(tx.timestamp).toLocaleString()}${tx.details ? ` · ${escapeHtml(tx.details)}` : ""}</div>
+        </div>
+        <div class="ledger-amount">${Number(tx.kwh).toFixed(4)} kWh</div>
+        <div class="ledger-amount">S$${Number(tx.cost).toFixed(2)}</div>
+      </div>`).join("");
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, char => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" })[char]);
+  }
+
+  // Historical curve points up to Day 12
+  const monthlyActualSeries = [
+    [0, 0]
+  ];
+
+  // =====================================================================
+  // EXPRESSIVE TAMAGOTCHI SPRITE SVG GENERATOR
+  // =====================================================================
+  function getSpriteSVG(mood) {
+    if (mood === "happy") {
+      return `
+        <svg class="sprite-svg" viewBox="0 0 64 64" fill="none">
+          <rect x="10" y="12" width="44" height="40" rx="14" fill="#34d399" stroke="#ecfdf5" stroke-width="3"/>
+          <path d="M22 12 L18 5 L27 10 Z" fill="#34d399"/>
+          <path d="M42 12 L46 5 L37 10 Z" fill="#34d399"/>
+          <path d="M20 29 Q24 23 28 29" stroke="#064e3b" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M36 29 Q40 23 44 29" stroke="#064e3b" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="18" cy="35" r="3" fill="#6ee7b7"/>
+          <circle cx="46" cy="35" r="3" fill="#6ee7b7"/>
+          <path d="M25 38 Q32 45 39 38" stroke="#064e3b" stroke-width="3.2" stroke-linecap="round"/>
+        </svg>`;
+    } else if (mood === "watch") {
+      return `
+        <svg class="sprite-svg" viewBox="0 0 64 64" fill="none">
+          <rect x="10" y="12" width="44" height="40" rx="14" fill="#fbbf24" stroke="#fffbeb" stroke-width="3"/>
+          <circle cx="23" cy="28" r="3.5" fill="#451a03"/>
+          <circle cx="41" cy="28" r="3.5" fill="#451a03"/>
+          <path d="M19 22 L27 24" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M45 22 L37 24" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
+          <line x1="25" y1="40" x2="39" y2="40" stroke="#451a03" stroke-width="3.2" stroke-linecap="round"/>
+          <path d="M51 17 Q54 22 51 25 Q48 22 51 17 Z" fill="#38bdf8"/>
+        </svg>`;
+    } else {
+      return `
+        <svg class="sprite-svg" viewBox="0 0 64 64" fill="none">
+          <rect x="10" y="12" width="44" height="40" rx="14" fill="#f87171" stroke="#fef2f2" stroke-width="3"/>
+          <circle cx="23" cy="28" r="5" fill="#fef2f2" stroke="#450a0a" stroke-width="2"/>
+          <circle cx="23" cy="28" r="2" fill="#450a0a"/>
+          <circle cx="41" cy="28" r="5" fill="#fef2f2" stroke="#450a0a" stroke-width="2"/>
+          <circle cx="41" cy="28" r="2" fill="#450a0a"/>
+          <ellipse cx="32" cy="41" rx="5" ry="4" fill="#450a0a"/>
+          <path d="M30 4 L34 4 L32 10 Z" fill="#fef08a"/>
+        </svg>`;
+    }
+  }
+
+  // =====================================================================
+  // CORE CALCULATIONS & BENCHMARK ENGINE
+  // =====================================================================
+  function computeMetrics() {
+    const dwelling = SG_DWELLINGS[dwellingKey];
+    const monthlyLimit = dwelling.limitKwh;
+    const projectionFactor = 30.0 / Math.max(currentDayOfMonth, 0.5);
+
+    let liveWatts = 0;
+    let totalMonthKwh = 0;
+    let totalTodayKwh = 0;
+
+    const enrichedApps = appliances.map(app => {
+      if (app.on) liveWatts += app.watts;
+      totalMonthKwh += app.monthKwh;
+      totalTodayKwh += app.todayKwh;
+
+      const proj30Kwh = app.monthKwh * projectionFactor;
+      const proj30Sgd = proj30Kwh * TARIFF_SGD;
+      const sgBenchmarkKwh = app.benchmarkKwh > 0
+        ? app.benchmarkKwh
+        : monthlyLimit / Math.max(appliances.length, 1);
+      const vsSgPct = ((proj30Kwh - sgBenchmarkKwh) / sgBenchmarkKwh) * 100;
+      const vsPrevPct = hasPreviousMonth && app.prevMonthKwh > 0
+        ? ((proj30Kwh - app.prevMonthKwh) / app.prevMonthKwh) * 100
+        : null;
+
+      return {
+        ...app,
+        proj30Kwh,
+        proj30Sgd,
+        sgBenchmarkKwh,
+        vsSgPct,
+        vsPrevPct
+      };
+    });
+
+    // Rank highest to lowest by monthly kWh usage
+    enrichedApps.sort((a, b) => b.monthKwh - a.monthKwh);
+
+    const runningBillSgd = totalMonthKwh * TARIFF_SGD;
+    const limitUsedPct = (totalMonthKwh / monthlyLimit) * 100;
+    const predictedMonthKwh = totalMonthKwh * projectionFactor;
+    const predictedMonthBillSgd = predictedMonthKwh * TARIFF_SGD;
+
+    const vsSgTotalPct = ((predictedMonthKwh - monthlyLimit) / monthlyLimit) * 100;
+    const vsPrevTotalPct = hasPreviousMonth
+      ? ((predictedMonthKwh - prevMonthTotalKwh) / prevMonthTotalKwh) * 100
+      : null;
+
+    // Determine Tamagotchi Sprite Mood & Color-Coded Banner
+    let mood = "happy";
+    let headline = "Healthy Energy Pace";
+    let message = "";
+    const topApp = enrichedApps[0];
+
+    if (!topApp) {
+      headline = "Add an appliance to start tracking";
+      message = "Enter an appliance name and its active wattage below. Usage will accumulate while it is switched on.";
+    } else if (!hasPreviousMonth) {
+      if (vsSgTotalPct > 15 || liveWatts > 2600) {
+        mood = "alert";
+        headline = "High Draw Alert (Month 1 Baseline)";
+        message = `Projected ${predictedMonthKwh.toFixed(0)} kWh is ${vsSgTotalPct.toFixed(1)}% above the SG ${dwelling.label} benchmark (${monthlyLimit} kWh). ${topApp.name} leads usage.`;
+      } else if (vsSgTotalPct > 0 || liveWatts > 1600) {
+        mood = "watch";
+        headline = "Moderate Watch (Month 1 Baseline)";
+        message = `Tracking ${vsSgTotalPct >= 0 ? "+" : ""}${vsSgTotalPct.toFixed(1)}% vs. SG ${dwelling.label} average. Switching off unused loads keeps your bill under S$${(monthlyLimit * TARIFF_SGD).toFixed(2)}.`;
+      } else {
+        mood = "happy";
+        headline = "Efficient Home (Month 1 Baseline)";
+        message = `Tracking ${Math.abs(vsSgTotalPct).toFixed(1)}% below the Singapore ${dwelling.label} benchmark (${monthlyLimit} kWh/mo).`;
+      }
+    } else {
+      if ((vsPrevTotalPct > 10 && vsSgTotalPct > 10) || liveWatts > 2600) {
+        mood = "alert";
+        headline = "Usage Spike vs. Previous Month & SG Avg";
+        message = `On pace for ${predictedMonthKwh.toFixed(0)} kWh (${vsPrevTotalPct >= 0 ? "+" : ""}${vsPrevTotalPct.toFixed(1)}% vs. last month). ${topApp.name} is your #1 consumer.`;
+      } else if (vsPrevTotalPct > 5 || vsSgTotalPct > 5 || liveWatts > 1600) {
+        mood = "watch";
+        headline = "Slightly Above Benchmark Pace";
+        message = `Projected ${vsPrevTotalPct >= 0 ? "+" : ""}${vsPrevTotalPct.toFixed(1)}% vs. last month (${vsSgTotalPct >= 0 ? "+" : ""}${vsSgTotalPct.toFixed(1)}% vs. SG ${dwelling.label} limit).`;
+      } else {
+        mood = "happy";
+        headline = "Beating Previous Month's Usage";
+        message = `Projected ${Math.abs(vsPrevTotalPct).toFixed(1)}% lower than last month's ${prevMonthTotalKwh.toFixed(0)} kWh and within your ${dwelling.label} limit.`;
+      }
+    }
+
+    return {
+      dwelling,
+      monthlyLimit,
+      liveWatts,
+      totalMonthKwh,
+      totalTodayKwh,
+      runningBillSgd,
+      limitUsedPct,
+      predictedMonthKwh,
+      predictedMonthBillSgd,
+      vsSgTotalPct,
+      vsPrevTotalPct,
+      mood,
+      headline,
+      message,
+      enrichedApps
+    };
+  }
+
+  // =====================================================================
+  // UI RENDERING
+  // =====================================================================
+  function formatHours(hrs) {
+    const h = Math.floor(hrs);
+    const m = Math.round((hrs - h) * 60);
+    return `${h}h ${m.toString().padStart(2, "0")}m`;
+  }
+
+  function renderUI() {
+    const m = computeMetrics();
+    ["daily", "weekly", "monthly"].forEach(mode => {
+      const link = document.getElementById(`nav${mode[0].toUpperCase()}${mode.slice(1)}`);
+      link.classList.toggle("active", currentTimeline === mode);
+    });
+
+    // 1. Hero Live kWh & Running Bill
+    document.getElementById("heroTotalKwh").textContent = `${m.totalMonthKwh.toFixed(3)} kWh`;
+    document.getElementById("heroLiveWatts").textContent = `${m.liveWatts.toLocaleString()} W`;
+    document.getElementById("heroDayLabel").textContent =
+      `${hasPreviousMonth ? "Month 2" : "Month 1"} • Day ${Math.floor(currentDayOfMonth)} / 30`;
+
+    document.getElementById("heroRunningBill").textContent = `S$${m.runningBillSgd.toFixed(2)}`;
+    document.getElementById("heroLimitLabel").textContent = `${m.monthlyLimit.toFixed(1)} kWh`;
+    document.getElementById("heroLimitPct").textContent = `${m.limitUsedPct.toFixed(1)}%`;
+
+    currentDayOfMonth = Math.max(0, (Date.now() - savedUsage.startedAt) / 86400000);
+    const elapsedLabel = currentDayOfMonth < 1
+      ? `${Math.floor(currentDayOfMonth * 24)} hours`
+      : `${currentDayOfMonth.toFixed(1)} days`;
+    document.getElementById("heroDayLabel").textContent = `${elapsedLabel} (Day ${Math.floor(currentDayOfMonth)})`;
+
+    // 2. Expressive Sprite & Color-Coded Banner
+    const banner = document.getElementById("spriteBanner");
+    banner.className = `sprite-banner ${m.mood}`;
+    document.getElementById("spriteFrame").innerHTML = getSpriteSVG(m.mood);
+    document.getElementById("bannerHeadline").textContent = m.headline;
+    document.getElementById("bannerPill").textContent = m.mood.toUpperCase();
+    document.getElementById("bannerMessage").textContent = m.message;
+
+    // 3. Timeline View KPIs + Sub-Panel Below Graph
+    renderTimelineDetails(m);
+    drawChart(m);
+
+    // 4. Ranked List of Connected Appliances + Remote Toggle
+    const listEl = document.getElementById("rankedApplianceList");
+    listEl.innerHTML = m.enrichedApps.map((app, idx) => {
+      const sgSign = app.vsSgPct >= 0 ? "+" : "";
+      const sgClass = app.vsSgPct > 5 ? "bad" : "good";
+
+      let prevTag = `<span class="tag neutral">Month 1: No Prior History</span>`;
+      if (app.vsPrevPct !== null) {
+        const pSign = app.vsPrevPct >= 0 ? "+" : "";
+        const pClass = app.vsPrevPct > 5 ? "bad" : "good";
+        prevTag = `<span class="tag ${pClass}">${pSign}${app.vsPrevPct.toFixed(1)}% vs. Prev Month</span>`;
+      }
+
+      return `
+        <div class="app-card">
+          <div class="app-left">
+            <span class="rank-badge">#${idx + 1}</span>
+            <div>
+              <div class="app-name">
+                <span class="status-dot ${app.on ? "on" : "off"}"></span>
+                <span>${app.icon} ${escapeHtml(app.name)}</span>
+                <span style="font-size:11.5px;color:var(--muted);font-weight:600;">
+                  (${app.on ? app.watts + " W active" : "Off"})
+                </span>
+              </div>
+              <div class="app-metrics">
+                Used so far: <strong style="color:#33413a;">${app.monthKwh.toFixed(2)} kWh</strong> •
+                Projected 30d cost: <strong style="color:var(--cost-accent);">S$${app.proj30Sgd.toFixed(2)}</strong> (${app.proj30Kwh.toFixed(1)} kWh)
+              </div>
+              <div class="bench-tags">
+                <span class="tag ${sgClass}">${sgSign}${app.vsSgPct.toFixed(1)}% ${app.benchmarkKwh > 0 ? "vs. your target" : "vs. allocated home target"}</span>
+                ${prevTag}
+              </div>
+            </div>
+          </div>
+
+          <div class="appliance-switch">
+            <button type="button" class="power-switch ${app.on ? "is-on" : "is-off"}" role="switch" aria-checked="${app.on}" aria-label="${app.on ? "Turn off" : "Turn on"} ${escapeHtml(app.name)}" onclick="toggleAppliance('${app.id}')"><span></span></button>
+            <span class="switch-label">${app.on ? "On" : "Off"}</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+    if (!m.enrichedApps.length) {
+      listEl.innerHTML = '<div class="empty-appliances">Add an appliance above to begin tracking your household usage.</div>';
+    }
+  }
+
+  function renderTimelineDetails(m) {
+    const titleEl = document.getElementById("chartTitle");
+    const subEl = document.getElementById("chartSubtitle");
+    const kpiEl = document.getElementById("viewKpiStrip");
+    const panelEl = document.getElementById("belowGraphPanel");
+
+    if (currentTimeline === "daily") {
+      titleEl.textContent = "Daily View — Live Cumulative Usage (Hour by Hour)";
+      subEl.textContent = "Tracks today's appliance activity across 24 hours";
+
+      kpiEl.innerHTML = `
+        <div class="kpi-box">
+          <div class="kpi-lbl">Used Today</div>
+          <div class="kpi-val" style="color:var(--color-x);">${m.totalTodayKwh.toFixed(3)} kWh</div>
+          <div class="kpi-note">S$${(m.totalTodayKwh * TARIFF_SGD).toFixed(2)} today</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Live Household Draw</div>
+          <div class="kpi-val">${m.liveWatts.toLocaleString()} W</div>
+          <div class="kpi-note">${appliances.filter(a => a.on).length} of ${appliances.length} devices ON</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Daily Target Pace</div>
+          <div class="kpi-val" style="color:var(--color-z);">${(m.monthlyLimit / 30).toFixed(1)} kWh</div>
+          <div class="kpi-note">Based on ${m.dwelling.label}</div>
+        </div>
+      `;
+
+      // Below-graph: Live breakdown of every connected appliance (Watts & Runtime today)
+      panelEl.innerHTML = `
+        <div class="sub-panel-header">
+          <span class="micro-label" style="margin:0;">Live Appliance Activity Today (Watts & Runtime)</span>
+          <span style="font-size:11.5px;color:var(--muted);">Updated every second</span>
+        </div>
+        ${m.enrichedApps.length ? m.enrichedApps.map(app => `
+          <div class="mini-row">
+            <div>
+              <strong>${app.icon} ${escapeHtml(app.name)}</strong>
+              <span style="margin-left:6px;font-size:11px;color:${app.on ? "var(--appliance-on)" : "var(--appliance-off)"};font-weight:700;">
+                ● ${app.on ? "RUNNING" : "OFF"}
+              </span>
+            </div>
+            <div style="text-align:right;font-variant-numeric:tabular-nums;">
+              <strong>${app.on ? app.watts + " W" : "0 W"}</strong>
+              <span style="color:var(--muted);margin-left:8px;">Runtime: <strong style="color:#344039;">${formatHours(app.todayRuntimeHrs)}</strong></span>
+            </div>
+          </div>
+        `).join("") : '<div class="empty-appliances">Add appliances above to see live wattage and runtime here.</div>'}
+      `;
+    } else if (currentTimeline === "weekly") {
+      titleEl.textContent = "Weekly View — 7-Day Pace & Month-End Forecast";
+      subEl.textContent = "Monitors weekly trajectory against monthly limit & previous months";
+
+      const prevText = m.vsPrevTotalPct !== null
+        ? `${m.vsPrevTotalPct >= 0 ? "+" : ""}${m.vsPrevTotalPct.toFixed(1)}% vs. Prev Month`
+        : `${m.vsSgTotalPct >= 0 ? "+" : ""}${m.vsSgTotalPct.toFixed(1)}% vs. SG Avg (Mo 1)`;
+      const prevColor = (m.vsPrevTotalPct !== null ? m.vsPrevTotalPct : m.vsSgTotalPct) > 5 ? "var(--status-bad)" : "var(--status-good)";
+
+      kpiEl.innerHTML = `
+        <div class="kpi-box">
+          <div class="kpi-lbl">Usage So Far & Limit</div>
+          <div class="kpi-val" style="color:var(--color-x);">${m.totalMonthKwh.toFixed(1)} kWh</div>
+          <div class="kpi-note">${m.limitUsedPct.toFixed(1)}% of ${m.monthlyLimit} kWh limit</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Month-end estimate</div>
+          <div class="kpi-val" style="color:var(--color-y);">${m.predictedMonthKwh.toFixed(1)} kWh</div>
+          <div class="kpi-note">Est. Bill: <strong>S$${m.predictedMonthBillSgd.toFixed(2)}</strong></div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">vs. Previous Months</div>
+          <div class="kpi-val" style="color:${prevColor};">${prevText}</div>
+          <div class="kpi-note">Last mo: ${prevMonthTotalKwh.toFixed(0)} kWh</div>
+        </div>
+      `;
+
+      // Below-graph: Appliance ranking from highest to lowest usage
+      const maxKwh = Math.max(...m.enrichedApps.map(a => a.monthKwh), 1);
+      panelEl.innerHTML = `
+        <div class="sub-panel-header">
+          <span class="micro-label" style="margin:0;">Appliance Ranking (Highest to Lowest Usage)</span>
+        </div>
+        ${m.enrichedApps.map((app, i) => `
+          <div class="mini-row" style="display:block;">
+            <div style="display:flex;justify-content:space-between;">
+              <span><strong>#${i + 1} ${app.icon} ${app.name}</strong></span>
+              <span><strong>${app.monthKwh.toFixed(2)} kWh</strong> <span style="color:var(--muted);">(Est. S$${app.proj30Sgd.toFixed(2)}/mo)</span></span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill" style="width:${(app.monthKwh / maxKwh) * 100}%;"></div>
+            </div>
+          </div>
+        `).join("")}
+      `;
+    } else {
+      titleEl.textContent = "Monthly View — Day 1 to Day 30 Cumulative Curve";
+      subEl.textContent = "Monthly energy use compared with your household benchmark and month-end estimate";
+
+      kpiEl.innerHTML = `
+        <div class="kpi-box">
+          <div class="kpi-lbl">Percentage of Limit Used</div>
+          <div class="kpi-val" style="color:var(--color-x);">${m.limitUsedPct.toFixed(1)}%</div>
+          <div class="kpi-note">${m.totalMonthKwh.toFixed(1)} / ${m.monthlyLimit} kWh</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Running / Est. Monthly Bill</div>
+          <div class="kpi-val">S$${m.runningBillSgd.toFixed(2)}</div>
+          <div class="kpi-note">Projected: <strong style="color:var(--color-y);">S$${m.predictedMonthBillSgd.toFixed(2)}</strong></div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">SG Dwelling Benchmark</div>
+          <div class="kpi-val" style="color:var(--color-z);">${m.monthlyLimit} kWh</div>
+          <div class="kpi-note">${m.dwelling.label} average</div>
+        </div>
+      `;
+
+      // Below-graph: Appliance ranking showing largest share of the month's bill
+      panelEl.innerHTML = `
+        <div class="sub-panel-header">
+          <span class="micro-label" style="margin:0;">Appliance Share of Monthly Bill</span>
+        </div>
+        ${m.enrichedApps.map((app, i) => {
+          const sharePct = m.totalMonthKwh > 0 ? (app.monthKwh / m.totalMonthKwh) * 100 : 0;
+          const appBillSoFar = app.monthKwh * TARIFF_SGD;
+          return `
+            <div class="mini-row" style="display:block;">
+              <div style="display:flex;justify-content:space-between;">
+                <span><strong>#${i + 1} ${app.icon} ${app.name}</strong></span>
+                <span><strong>${sharePct.toFixed(1)}% of bill</strong> <span style="color:var(--muted);">(S$${appBillSoFar.toFixed(2)} so far)</span></span>
+              </div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:${sharePct}%;"></div>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      `;
+    }
+  }
+
+  // =====================================================================
+  // INTERACTIVE CANVAS LINE CHART (COLOUR X, COLOUR Y, COLOUR Z)
+  // =====================================================================
+  function getChartDatasets(m) {
+    if (currentTimeline === "daily") {
+      // 24-hour cumulative kWh today
+      const labels = ["00h", "03h", "06h", "09h", "12h", "15h", "18h", "21h", "24h"];
+      const now = new Date();
+      const currentHour = now.getHours() + now.getMinutes() / 60;
+      const checkpoints = [0, 3, 6, 9, 12, 15, 18, 21, 24];
+      const hourlyKwh = savedUsage.dailyHourlyKwh || Array(24).fill(0);
+      const actual = checkpoints.map(hour => {
+        if (hour > currentHour) return null;
+        return Number(hourlyKwh.slice(0, hour).reduce((sum, value) => sum + value, 0).toFixed(3));
+      });
+      const hourlyRate = m.liveWatts / 1000;
+      const forecast = Array(9).fill(null);
+      const forecastStart = Math.min(8, Math.ceil(currentHour / 3));
+      for (let i = forecastStart; i < 9; i++) {
+        forecast[i] = Number((m.totalTodayKwh + hourlyRate * Math.max(0, checkpoints[i] - currentHour)).toFixed(3));
+      }
+      const dailyLimit = m.monthlyLimit / 30;
+      const limitLine = labels.map((_, idx) => Number(((dailyLimit * idx) / 8).toFixed(2)));
+      return { labels, actual, forecast, limitLine, unit: "kWh" };
+    } else if (currentTimeline === "weekly") {
+      // 7-day weekly cumulative kWh
+      const labels = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    const baseDaily = m.totalMonthKwh / Math.max(currentDayOfMonth, 0.5);
+      const actual = [
+        Number((baseDaily * 1.0).toFixed(1)),
+        Number((baseDaily * 2.1).toFixed(1)),
+        Number((baseDaily * 3.0).toFixed(1)),
+        Number((baseDaily * 4.2).toFixed(1)),
+        Number((baseDaily * 5.1).toFixed(1)),
+        null,
+        null
+      ];
+      const forecast = [
+        null, null, null, null,
+        Number((baseDaily * 5.1).toFixed(1)),
+        Number((baseDaily * 6.2).toFixed(1)),
+        Number((baseDaily * 7.3).toFixed(1))
+      ];
+      const weeklyLimit = (m.monthlyLimit / 30) * 7;
+      const limitLine = labels.map((_, idx) => Number(((weeklyLimit * (idx + 1)) / 7).toFixed(1)));
+      return { labels, actual, forecast, limitLine, unit: "kWh" };
+    } else {
+      // Monthly View: Day 1 to Day 30
+      const labels = ["Day 1", "Day 5", "Day 10", "Day 12", "Day 18", "Day 24", "Day 30"];
+      const actual = [
+        12.4,
+        64.8,
+        132.2,
+        Number(m.totalMonthKwh.toFixed(1)),
+        null,
+        null,
+        null
+      ];
+      const forecast = [
+        null,
+        null,
+        null,
+        Number(m.totalMonthKwh.toFixed(1)),
+        Number((m.totalMonthKwh + (m.predictedMonthKwh - m.totalMonthKwh) * 0.33).toFixed(1)),
+        Number((m.totalMonthKwh + (m.predictedMonthKwh - m.totalMonthKwh) * 0.67).toFixed(1)),
+        Number(m.predictedMonthKwh.toFixed(1))
+      ];
+      const limitLine = [
+        Number((m.monthlyLimit * (1 / 30)).toFixed(1)),
+        Number((m.monthlyLimit * (5 / 30)).toFixed(1)),
+        Number((m.monthlyLimit * (10 / 30)).toFixed(1)),
+        Number((m.monthlyLimit * (12 / 30)).toFixed(1)),
+        Number((m.monthlyLimit * (18 / 30)).toFixed(1)),
+        Number((m.monthlyLimit * (24 / 30)).toFixed(1)),
+        Number(m.monthlyLimit.toFixed(1))
+      ];
+      return { labels, actual, forecast, limitLine, unit: "kWh" };
+    }
+  }
+
+  function drawChart(m) {
+    const canvas = document.getElementById("energyChart");
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+
+    const W = rect.width;
+    const H = rect.height;
+    const pad = { top: 38, right: 18, bottom: 28, left: 44 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    ctx.clearRect(0, 0, W, H);
+
+    const ds = getChartDatasets(m);
+    const allVals = [...ds.actual, ...ds.forecast, ...ds.limitLine].filter(v => v !== null);
+    const maxY = Math.max(...allVals, 5) * 1.12;
+
+    const xFor = idx => pad.left + (idx / (ds.labels.length - 1)) * plotW;
+    const yFor = val => pad.top + plotH - (val / maxY) * plotH;
+
+    // Horizontal grid lines & Y-axis labels
+    ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+    ctx.lineWidth = 1;
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "11px sans-serif";
+    ctx.textAlign = "right";
+
+    for (let i = 0; i <= 4; i++) {
+      const val = (maxY * i) / 4;
+      const y = yFor(val);
+      ctx.beginPath();
+      ctx.moveTo(pad.left, y);
+      ctx.lineTo(W - pad.right, y);
+      ctx.stroke();
+      ctx.fillText(val.toFixed(val < 20 ? 1 : 0), pad.left - 6, y + 4);
+    }
+
+    // X-axis labels
+    ctx.textAlign = "center";
+    ds.labels.forEach((lbl, idx) => {
+      ctx.fillText(lbl, xFor(idx), H - 8);
+    });
+
+    // Helper to draw each colored series
+    function drawSeries(arr, color, dashPattern, drawDots) {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.setLineDash(dashPattern);
+      ctx.beginPath();
+      let started = false;
+      arr.forEach((val, idx) => {
+        if (val === null) return;
+        const x = xFor(idx);
+        const y = yFor(val);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      if (drawDots) {
+        arr.forEach((val, idx) => {
+          if (val === null) return;
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(xFor(idx), yFor(val), 4, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    }
+
+    // Colour Z: Dotted Monthly Limit / SG Benchmark
+    drawSeries(ds.limitLine, "#7b78d1", [3, 5], false);
+    // Colour Y: Dashed AI Forecast
+    drawSeries(ds.forecast, "#e88932", [7, 5], true);
+    // Colour X: Solid Actual Usage
+    drawSeries(ds.actual, "#35a86b", [], true);
+
+    // Interactive Hover Inspection Line & Tooltip
+    const tip = document.getElementById("chartTooltip");
+    if (hoverIndex !== null && hoverIndex >= 0 && hoverIndex < ds.labels.length) {
+      const hx = xFor(hoverIndex);
+      ctx.save();
+      ctx.strokeStyle = "rgba(248, 250, 252, 0.35)";
+      ctx.lineWidth = 1;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(hx, pad.top);
+      ctx.lineTo(hx, pad.top + plotH);
+      ctx.stroke();
+      ctx.restore();
+
+      const lbl = ds.labels[hoverIndex];
+      const act = ds.actual[hoverIndex];
+      const fct = ds.forecast[hoverIndex];
+      const lim = ds.limitLine[hoverIndex];
+      let parts = [`<strong>${lbl}</strong>`];
+      if (act !== null) parts.push(`<span style="color:#35a86b;">Actual: ${act} kWh</span>`);
+      if (fct !== null) parts.push(`<span style="color:#e88932;">Forecast: ${fct} kWh</span>`);
+      if (lim !== null) parts.push(`<span style="color:#7b78d1;">Target: ${lim} kWh</span>`);
+      tip.innerHTML = parts.join(" • ");
+    } else {
+      tip.textContent = "Hover or tap along the curve to inspect values";
+    }
+  }
+
+  // =====================================================================
+  // USER CONTROLS & REAL-TIME SIMULATION TICKER
+  // =====================================================================
+  function setTimeline(mode) {
+    window.location.href = `/${mode}`;
+  }
+
+  function toggleAppliance(id) {
+    const app = appliances.find(a => a.id === id);
+    if (!app) return;
+    accrueEnergy();
+    app.on = !app.on;
+    savedUsage.onStates[app.id] = app.on;
+    localStorage.setItem(usageStorageKey, JSON.stringify(savedUsage));
+    renderUI();
+  }
+
+  function addAppliance(event) {
+    event.preventDefault();
+    const nameInput = document.getElementById("newApplianceName");
+    const wattsInput = document.getElementById("newApplianceWatts");
+    const benchmarkInput = document.getElementById("newApplianceBenchmark");
+    const name = nameInput.value.trim();
+    const watts = Number(wattsInput.value);
+    const benchmarkKwh = Number(benchmarkInput.value) || 0;
+    if (!name || !Number.isFinite(watts) || watts < 1 || watts > 30000) return;
+
+    const id = `appliance-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const app = { id, name, icon:"🔌", watts, on:false, monthKwh:0, todayKwh:0, todayRuntimeHrs:0, benchmarkKwh, sgShare:0, prevMonthKwh:0 };
+    appliances.push(app);
+    savedUsage.applianceConfig = appliances.map(item => ({
+      id:item.id, name:item.name, watts:item.watts, benchmarkKwh:item.benchmarkKwh, on:item.on
+    }));
+    savedUsage.appliances ||= {};
+    savedUsage.appliances[id] = { monthKwh:0, todayKwh:0, todayRuntimeHrs:0 };
+    savedUsage.onStates[id] = false;
+    savedUsage.pendingKwh[id] = 0;
+    localStorage.setItem(usageStorageKey, JSON.stringify(savedUsage));
+    event.target.reset();
+    renderUI();
+  }
+
+  function changeDwelling(key) {
+    dwellingKey = key;
+    renderUI();
+  }
+
+  function toggleHistoryStage(stage) {
+    hasPreviousMonth = stage === "month2";
+    renderUI();
+  }
+
+  // Chart pointer / touch hover events
+  const canvasEl = document.getElementById("energyChart");
+  function handlePointer(clientX) {
+    const rect = canvasEl.getBoundingClientRect();
+    const relX = clientX - rect.left - 44;
+    const plotW = rect.width - 44 - 18;
+    const count = currentTimeline === "daily" ? 9 : 7;
+    const ratio = Math.max(0, Math.min(1, relX / plotW));
+    hoverIndex = Math.round(ratio * (count - 1));
+    renderUI();
+  }
+  canvasEl.addEventListener("mousemove", e => handlePointer(e.clientX));
+  canvasEl.addEventListener("touchmove", e => {
+    if (e.touches.length > 0) handlePointer(e.touches[0].clientX);
+  }, { passive: true });
+  canvasEl.addEventListener("mouseleave", () => {
+    hoverIndex = null;
+    renderUI();
+  });
+
+  // Accrue energy using wall-clock time so background tabs and reloads do not reset the counter.
+  function accrueEnergy(now = Date.now()) {
+    const activeDayKey = localDateKey(new Date(now));
+    if (savedUsage.dailyKey !== activeDayKey) {
+      savedUsage.dailyKey = activeDayKey;
+      savedUsage.dailyHourlyKwh = Array(24).fill(0);
+      appliances.forEach(app => { app.todayKwh = 0; app.todayRuntimeHrs = 0; });
+    }
+    const elapsedSeconds = Math.max(0, (now - savedUsage.lastUpdatedAt) / 1000);
+    const simHours = (elapsedSeconds * simSpeed) / 3600;
+    const currentHourBucket = new Date(now).getHours();
+    appliances.forEach(app => {
+      if (app.on) {
+        const deltaKwh = (app.watts / 1000) * simHours;
+        app.monthKwh += deltaKwh;
+        app.todayKwh += deltaKwh;
+        app.todayRuntimeHrs += simHours;
+        savedUsage.dailyHourlyKwh[currentHourBucket] += deltaKwh;
+        savedUsage.pendingKwh[app.id] = (Number(savedUsage.pendingKwh[app.id]) || 0) + deltaKwh;
+      }
+    });
+    savedUsage.lastUpdatedAt = now;
+    let ledgerChanged = false;
+    if (now - savedUsage.lastTransactionAt >= 3600000) {
+      const pending = appliances
+        .map(app => ({ app, kwh: Number(savedUsage.pendingKwh[app.id]) || 0 }))
+        .filter(item => item.kwh > 0);
+      const totalKwh = pending.reduce((sum, item) => sum + item.kwh, 0);
+      if (totalKwh > 0) {
+        savedUsage.transactions.push({
+          id: `usage-${now}`,
+          timestamp: now,
+          title: "Household energy usage",
+          details: pending.map(item => `${item.app.name} ${item.kwh.toFixed(4)} kWh`).join(", "),
+          kwh: totalKwh,
+          cost: totalKwh * TARIFF_SGD
+        });
+        ledgerChanged = true;
+      }
+      savedUsage.pendingKwh = {};
+      savedUsage.lastTransactionAt = now;
+    }
+    savedUsage.appliances = Object.fromEntries(appliances.map(app => [app.id, {
+      monthKwh: app.monthKwh,
+      todayKwh: app.todayKwh,
+      todayRuntimeHrs: app.todayRuntimeHrs
+    }]));
+    savedUsage.onStates = Object.fromEntries(appliances.map(app => [app.id, app.on]));
+    savedUsage.applianceConfig = appliances.map(app => ({
+      id:app.id, name:app.name, watts:app.watts, benchmarkKwh:app.benchmarkKwh, on:app.on
+    }));
+    localStorage.setItem(usageStorageKey, JSON.stringify(savedUsage));
+    if (ledgerChanged) renderLedger();
+  }
+
+  accrueEnergy();
+  renderLedger();
+  setInterval(() => {
+    accrueEnergy();
+    renderUI();
+  }, 1000);
+
+  window.addEventListener("resize", renderUI);
+  renderUI();
+</script>
+</body>
+</html>

@@ -42,7 +42,38 @@ with db() as con:
 
 @app.get("/")
 def index():
-    return render_template("index.html")
+    return render_template("daily.html")
+
+
+@app.get("/daily")
+def daily():
+    return render_template("daily.html")
+
+
+@app.get("/weekly")
+def weekly():
+    return render_template("weekly.html")
+
+
+@app.get("/monthly")
+def monthly():
+    return render_template("monthly.html")
+
+
+# Keep sibling .html navigation working when opened through Flask as well.
+@app.get("/daily.html")
+def daily_file():
+    return render_template("daily.html")
+
+
+@app.get("/weekly.html")
+def weekly_file():
+    return render_template("weekly.html")
+
+
+@app.get("/monthly.html")
+def monthly_file():
+    return render_template("monthly.html")
 
 
 @app.post("/api/readings")
