@@ -14,7 +14,6 @@ import time
 from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
-from jinja2 import TemplateNotFound
 
 from model import engine
 
@@ -106,18 +105,12 @@ def index():
     return render_template("index.html")
 
 
-def report_page(page):
-    """Daily/weekly/monthly pages arrive with the dashboards branch; until then show a placeholder."""
-    try:
-        return render_template(f"{page}.html")
-    except TemplateNotFound:
-        return (f"<!doctype html><title>{page.title()} report</title>"
-                f"<p>The {page} page is coming with the dashboards branch. "
-                f"Data: <a href='/api/report/{page}'>/api/report/{page}</a> · <a href='/'>Back</a></p>")
-
-
+# Daily/weekly/monthly dashboards (templates/<page>.html). The .html aliases keep the
+# pages' own tab links (href="weekly.html") working when served through Flask.
 for _page in ("daily", "weekly", "monthly"):
-    app.add_url_rule(f"/{_page}", f"{_page}_page", lambda p=_page: report_page(p))
+    _view = (lambda p: lambda: render_template(f"{p}.html"))(_page)
+    app.add_url_rule(f"/{_page}", f"{_page}_page", _view)
+    app.add_url_rule(f"/{_page}.html", f"{_page}_file", _view)
 
 
 # ----------------------------------------------------------------------------- API
