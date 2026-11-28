@@ -1,0 +1,124 @@
+{# Daily / weekly / monthly dashboards share this page; `page` picks the view. Logic: static/dashboard.js #}
+{% extends "base.html" %}
+{% set heading = {
+  "daily":   ("Daily",   "Today, hour by hour, from your smart plugs"),
+  "weekly":  ("Weekly",  "This week so far, plus the model's forecast to Sunday"),
+  "monthly": ("Monthly", "This month day by day, against your household limit"),
+}[page] %}
+{% block title %}{{ heading[0] }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ heading[0] }}</h1>
+      <div class="page-sub">{{ heading[1] }}</div>
+    </div>
+    <div class="household-line" id="householdLine"></div>
+  </div>
+
+  <!-- Status: mood sprite + forecast summary -->
+  <div id="spriteBanner" class="sprite-banner">
+    <div class="sprite-frame" id="spriteFrame"></div>
+    <div>
+      <div class="banner-title">
+        <span id="bannerHeadline">Loading forecast…</span>
+        <span id="bannerPill" class="mood-pill">–</span>
+      </div>
+      <div id="bannerMessage" class="banner-desc">Fetching the forecast from the hub…</div>
+    </div>
+  </div>
+
+  <!-- Headline numbers -->
+  <div class="hero-grid">
+    <div class="hero-card">
+      <div>
+        <div class="micro-label">Used so far this month</div>
+        <div id="heroTotalKwh" class="hero-kwh">–</div>
+      </div>
+      <div class="hero-sub">
+        <span>Drawing <strong id="heroLiveWatts">–</strong></span>
+        <span id="heroDayLabel">–</span>
+      </div>
+    </div>
+    <div class="hero-card">
+      <div>
+        <div class="micro-label">Running bill · <span id="tariffLabel">–</span>/kWh</div>
+        <div id="heroRunningBill" class="hero-bill">–</div>
+      </div>
+      <div class="hero-sub">
+        <span>Limit <strong id="heroLimitLabel">–</strong></span>
+        <span><strong id="heroLimitPct">–</strong> used</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main chart -->
+  <section class="card">
+    <div class="chart-top">
+      <div>
+        <div class="section-title" id="chartTitle">–</div>
+        <div class="section-sub" id="chartSubtitle"></div>
+      </div>
+    </div>
+    <div class="view-kpis" id="viewKpiStrip"></div>
+    <div class="legend-bar">
+      <span class="legend-item"><span class="swatch actual"></span>Energy used</span>
+      <span class="legend-item"><span class="swatch forecast"></span>Forecast</span>
+      <span class="legend-item"><span class="swatch benchmark"></span>Household benchmark pace</span>
+    </div>
+    <div class="canvas-box">
+      <canvas id="energyChart" role="img" aria-label="Cumulative energy use chart"></canvas>
+      <div class="chart-tooltip" id="chartTooltip">Hover or tap the chart to inspect values</div>
+    </div>
+    <div class="sub-panel" id="belowGraphPanel"></div>
+  </section>
+
+  <!-- Appliances -->
+  <section class="card">
+    <div class="card-head">
+      <div>
+        <div class="section-title">Connected appliances</div>
+        <div class="section-sub">Ranked by today's usage, compared with your usual for this time of day. Virtual plugs post readings from this browser, so you can demo without hardware.</div>
+      </div>
+    </div>
+    <form class="appliance-form" id="applianceForm">
+      <label>Virtual plug name<input id="newApplianceName" maxlength="32" placeholder="e.g. AC, TV, Desk fan" required></label>
+      <label>Active power (W)<input id="newApplianceWatts" type="number" min="1" max="30000" step="1" placeholder="e.g. 45" required></label>
+      <button class="btn" type="submit">Add virtual plug</button>
+    </form>
+    <div id="rankedApplianceList"></div>
+  </section>
+
+  <!-- Ledger -->
+  <section class="card" aria-labelledby="ledgerHeading">
+    <div class="card-head">
+      <div>
+        <div class="section-title" id="ledgerHeading">Daily energy ledger</div>
+        <div class="section-sub">Each day's kWh and cost this month, from the hub and the prediction model.</div>
+      </div>
+      <span class="pill" id="ledgerCount">0 days</span>
+    </div>
+    <div class="ledger-head"><span>Day</span><span>Usage</span><span>Cost</span></div>
+    <div id="transactionLedger" class="ledger-list" aria-live="polite"></div>
+  </section>
+
+  <!-- Household settings -->
+  <section class="card" id="settings">
+    <div class="card-head">
+      <div>
+        <div class="section-title">Household</div>
+        <div class="section-sub">Your monthly limit is the average usage for your flat type in your planning area.</div>
+      </div>
+    </div>
+    <div class="controls-bar">
+      <label class="field">Planning area<select id="areaSelect"></select></label>
+      <label class="field">Flat type<select id="flatSelect"></select></label>
+      <button type="button" class="btn" id="saveHousehold">Save household</button>
+    </div>
+    <div id="householdNote" class="note"></div>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+{% endblock %}

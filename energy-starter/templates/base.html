@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ page_title }}{% endblock %} · Home Energy</title>
+  <!-- Served from static/ so it works on the ESP32's network (no internet) -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body data-timeline="{{ page }}">
+
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="currentColor"><path d="M9.2 1 3 9h4.2L6.6 15 13 6.8H8.6L9.2 1Z"/></svg>
+      </span>
+      Home Energy <small>tamagot-GPT</small>
+    </a>
+    <nav class="nav-tabs" aria-label="Dashboards">
+      {% for key, label, endpoint in [
+          ("overview", "Overview", "index"),
+          ("daily", "Daily", "daily_page"),
+          ("weekly", "Weekly", "weekly_page"),
+          ("monthly", "Monthly", "monthly_page")] %}
+      <a class="tab-btn{% if page == key %} active{% endif %}" id="nav{{ label }}" href="{{ url_for(endpoint) }}"
+         {% if page == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="live-badge" id="liveBadge" data-state="wait">
+      <span class="pulse-dot"></span><span id="connStatus">Connecting…</span>
+    </div>
+  </header>
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

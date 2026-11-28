@@ -18,11 +18,13 @@ energy-starter/
 │   ├── engine.py               # app-facing layer: model + today's live readings
 │   ├── baselines.json          # monthly kWh limit per planning area / flat type
 │   └── simulation.json         # precomputed demo output (reference)
-├── templates/index.html        # setup + live overview
-├── templates/{daily,weekly,monthly}.html  # dashboards (markup); logic in static/dashboard.js
-├── static/                     # Bootstrap + Chart.js copies, so the page works offline
-│   ├── bootstrap.min.css
-│   └── chart.umd.js
+├── templates/base.html         # shared layout: header, nav tabs (Overview/Daily/Weekly/Monthly)
+├── templates/index.html        # Overview: setup + live snapshot
+├── templates/period.html       # Daily/Weekly/Monthly dashboards (one template, `page` picks the view)
+├── static/                     # no CDN, so pages work offline on the ESP32 network
+│   ├── app.css                 # shared design system for every page
+│   ├── common.js               # shared helpers, mood sprite + status banner
+│   └── dashboard.js            # daily/weekly/monthly logic + canvas chart
 ├── esp32_hub/esp32_hub.ino     # creates EnergyHub Wi-Fi, forwards readings to Flask
 └── esp32_plug/esp32_plug.ino   # one per appliance, sends readings to the hub
 ```
@@ -98,7 +100,7 @@ Join the phone to **EnergyHub** and open `http://192.168.4.2:5000` (your laptop'
 | GET | Flask `/api/report/weekly?week=N` | the model's weekly report for a completed week (default: latest). Same shape as `weekly_reports[i]` in `model/simulation.json` |
 | GET | Flask `/api/report/monthly` | the model's monthly summary over the completed days so far (`complete: false` until month end; an unfinished month is judged on the same live projection as `/api/forecast`) + `history_months`. Same shape as `monthly_summary` in `model/simulation.json` |
 
-The pages `/daily`, `/weekly` and `/monthly` (also `/daily.html` etc.) render `templates/daily.html`, `weekly.html` and `monthly.html`. The three templates share `static/dashboard.js`, which polls `/api/forecast` and `/api/report/daily` every 5 s and the page's own `/api/report/weekly` or `/monthly` every minute; the household settings card uses `/api/settings`.
+The pages `/daily`, `/weekly` and `/monthly` (also `/daily.html` etc.) render `templates/period.html` (Flask passes `page`). It uses `static/dashboard.js`, which polls `/api/forecast` and `/api/report/daily` every 5 s and the page's own `/api/report/weekly` or `/monthly` every minute; the household settings card uses `/api/settings`.
 
 **Virtual plugs (demo without hardware):** the "Add virtual plug" form on the dashboards stores a name + wattage in the browser and posts the phone payload to `/api/readings` every 5 s while the page is open (watts when switched on, 0 W when off). They are stored and forecast exactly like ESP32 plugs; a name such as `AC` or `TV` is matched to the model's appliance.
 

@@ -1,4 +1,4 @@
-// Shared script for templates/daily.html, weekly.html and monthly.html.
+// Script for templates/period.html (the daily, weekly and monthly dashboards); needs static/common.js.
 // Every number comes from the Flask backend + prediction model:
 //   /api/forecast         month-to-date, projection, mood, per-day series for the charts
 //   /api/report/daily     today's plugs, hourly kWh, usual-for-this-weekday comparison
@@ -11,23 +11,12 @@
   "use strict";
 
   const timeline = document.body.dataset.timeline || "daily";
-  const $ = id => document.getElementById(id);
+  const { $, escapeHtml, num, sgd, signed, icon, fmtDate, getJSON } = window.HE;   // static/common.js
   const LIVE_POLL_MS = 5000;
   const REPORT_POLL_MS = 60000;
   const VPLUG_POST_MS = 5000;   // must stay well under the server's 15 s "online" window
-
-  const MOOD_CLASS = { happy: "happy", neutral: "watch", worried: "watch", angry: "alert" };
-  const MOOD_HEADLINE = {
-    happy: "Healthy Energy Pace",
-    neutral: "On Track, Close to Your Limit",
-    worried: "Heading Over Your Limit",
-    angry: "Projected to Exceed Your Limit"
-  };
-  const ICONS = {
-    "AC": "❄️", "Fridge": "🧊", "TV": "📺", "Water Heater": "🚿", "Washing Machine": "🧺",
-    "Fan": "🌀", "Laptop": "💻", "Lights": "💡"
-  };
   const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
   let fc = null;        // /api/forecast
   let daily = null;     // /api/report/daily
@@ -38,29 +27,8 @@
   let lastDs = null;
 
   // ------------------------------------------------------------------- helpers
-  function escapeHtml(value) {
-    return String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
-  }
-  const num = (v, d = 1) => Number(v || 0).toFixed(d);
-  const sgd = v => `S$${Number(v || 0).toFixed(2)}`;
-  const signed = (v, d = 1) => `${v >= 0 ? "+" : ""}${Number(v).toFixed(d)}%`;
   const round = (v, d = 2) => Number(v.toFixed(d));
-  const icon = a => ICONS[a] || "🔌";
   const pad2 = n => String(n).padStart(2, "0");
-
-  function fmtDate(iso, withWeekday = true) {
-    const d = new Date(`${iso}T00:00:00`);
-    return d.toLocaleDateString(undefined, withWeekday
-      ? { weekday: "short", day: "numeric", month: "short" }
-      : { day: "numeric", month: "short" });
-  }
-
-  async function getJSON(url, init) {
-    const r = await fetch(url, { cache: "no-store", ...init });
-    const body = await r.json().catch(() => null);
-    if (!body) throw new Error(`${url}: HTTP ${r.status}`);
-    return body;
-  }
 
   // ------------------------------------------------------------------- virtual plugs
   const VPLUG_KEY = "homeEnergyVirtualPlugs";
@@ -158,76 +126,34 @@
     renderUI();
   }
 
-  // ------------------------------------------------------------------- sprite
-  function getSpriteSVG(mood) {
-    if (mood === "happy") {
-      return `
-        <svg class="sprite-svg" viewBox="0 0 64 64" fill="none">
-          <rect x="10" y="12" width="44" height="40" rx="14" fill="#34d399" stroke="#ecfdf5" stroke-width="3"/>
-          <path d="M22 12 L18 5 L27 10 Z" fill="#34d399"/>
-          <path d="M42 12 L46 5 L37 10 Z" fill="#34d399"/>
-          <path d="M20 29 Q24 23 28 29" stroke="#064e3b" stroke-width="3.2" stroke-linecap="round"/>
-          <path d="M36 29 Q40 23 44 29" stroke="#064e3b" stroke-width="3.2" stroke-linecap="round"/>
-          <circle cx="18" cy="35" r="3" fill="#6ee7b7"/>
-          <circle cx="46" cy="35" r="3" fill="#6ee7b7"/>
-          <path d="M25 38 Q32 45 39 38" stroke="#064e3b" stroke-width="3.2" stroke-linecap="round"/>
-        </svg>`;
-    } else if (mood === "watch") {
-      return `
-        <svg class="sprite-svg" viewBox="0 0 64 64" fill="none">
-          <rect x="10" y="12" width="44" height="40" rx="14" fill="#fbbf24" stroke="#fffbeb" stroke-width="3"/>
-          <circle cx="23" cy="28" r="3.5" fill="#451a03"/>
-          <circle cx="41" cy="28" r="3.5" fill="#451a03"/>
-          <path d="M19 22 L27 24" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
-          <path d="M45 22 L37 24" stroke="#451a03" stroke-width="2.5" stroke-linecap="round"/>
-          <line x1="25" y1="40" x2="39" y2="40" stroke="#451a03" stroke-width="3.2" stroke-linecap="round"/>
-          <path d="M51 17 Q54 22 51 25 Q48 22 51 17 Z" fill="#38bdf8"/>
-        </svg>`;
-    }
-    return `
-      <svg class="sprite-svg" viewBox="0 0 64 64" fill="none">
-        <rect x="10" y="12" width="44" height="40" rx="14" fill="#f87171" stroke="#fef2f2" stroke-width="3"/>
-        <circle cx="23" cy="28" r="5" fill="#fef2f2" stroke="#450a0a" stroke-width="2"/>
-        <circle cx="23" cy="28" r="2" fill="#450a0a"/>
-        <circle cx="41" cy="28" r="5" fill="#fef2f2" stroke="#450a0a" stroke-width="2"/>
-        <circle cx="41" cy="28" r="2" fill="#450a0a"/>
-        <ellipse cx="32" cy="41" rx="5" ry="4" fill="#450a0a"/>
-        <path d="M30 4 L34 4 L32 10 Z" fill="#fef08a"/>
-      </svg>`;
-  }
-
   // ------------------------------------------------------------------- rendering
   function renderUI() {
-    ["daily", "weekly", "monthly"].forEach(mode => {
-      const link = $(`nav${mode[0].toUpperCase()}${mode.slice(1)}`);
-      if (link) link.classList.toggle("active", timeline === mode);
-    });
     renderConnection();
     if (!fc || !daily) return;
 
     renderHero();
     renderLedger();
-    renderBanner();
+    HE.renderBanner(fc);
     renderTimelineDetails();
     drawChart(getChartDatasets());
     renderAppliances();
   }
 
   function renderConnection() {
-    const el = $("connStatus");
-    if (!online) { el.textContent = "Server unreachable"; return; }
-    if (!daily) { el.textContent = "Connecting…"; return; }
+    if (!online) { HE.setConnection("Server unreachable", "down"); return; }
+    if (!daily) { HE.setConnection("Connecting…", "wait"); return; }
     const plugs = daily.appliances.filter(a => a.tracked);
     const live = plugs.filter(a => a.online).length;
-    el.textContent = plugs.length
+    HE.setConnection(plugs.length
       ? `Live · ${live} of ${plugs.length} plug${plugs.length === 1 ? "" : "s"} online`
-      : "Live · no plugs reporting yet";
+      : "Live · no plugs reporting yet", live ? "live" : "wait");
   }
 
   function renderHero() {
     const h = fc.household;
     const today = fc.days.find(d => d.status === "today");
-    $("heroTotalKwh").textContent = `${num(fc.month_to_date_kwh, 2)} kWh`;
+    HE.householdLine(h);
+    $("heroTotalKwh").innerHTML = `${num(fc.month_to_date_kwh, 1)}<span class="hero-unit">kWh</span>`;
     $("heroLiveWatts").textContent = `${fc.live_watts.toLocaleString()} W (+~${fc.background_watts} W other)`;
     $("heroDayLabel").textContent = `Day ${today.day} of ${fc.days_in_month} · ${fmtDate(today.date)}`;
     $("tariffLabel").textContent = `S$${fc.tariff.toFixed(4)}`;
@@ -257,25 +183,15 @@
     }).join("") || '<div class="ledger-empty">No usage recorded yet this month.</div>';
   }
 
-  function renderBanner() {
-    const cls = MOOD_CLASS[fc.mood] || "watch";
-    $("spriteBanner").className = `sprite-banner ${cls}`;
-    $("spriteFrame").innerHTML = getSpriteSVG(cls);
-    $("bannerHeadline").textContent = fc.over_limit ? "Monthly Limit Exceeded" : MOOD_HEADLINE[fc.mood];
-    $("bannerPill").textContent = fc.mood.toUpperCase();
-    const [lo, hi] = fc.range_80pct_kwh;
-    $("bannerMessage").textContent =
-      `On track for ${num(fc.projected_kwh, 0)} kWh this month (likely ${num(lo, 0)}–${num(hi, 0)}) `
-      + `vs. your ${num(fc.limit_kwh, 0)} kWh limit: ${num(fc.exceed_probability_pct, 0)}% chance of exceeding it`
-      + (fc.estimated_limit_crossing_date ? `, limit reached around ${fmtDate(fc.estimated_limit_crossing_date, false)}.` : ".")
-      + ` Projected bill ${sgd(fc.projected_cost)} (${signed(fc.bill.change_vs_last_month_pct, 0)} vs. last month).`;
-  }
-
-  function kpi(label, value, note, color) {
+  // tone: "actual" | "forecast" | "benchmark" -> series dot beside the label (text stays ink);
+  //       "good" | "bad" -> arrow + status-coloured delta, so state is never colour alone.
+  function kpi(label, value, note, tone) {
+    const series = ["actual", "forecast", "benchmark"].includes(tone);
+    const status = tone === "good" || tone === "bad";
     return `
       <div class="kpi-box">
-        <div class="kpi-lbl">${label}</div>
-        <div class="kpi-val"${color ? ` style="color:${color};"` : ""}>${value}</div>
+        <div class="kpi-lbl">${series ? `<span class="dot ${tone}"></span>` : ""}${label}</div>
+        <div class="kpi-val${status ? " " + tone : ""}">${status ? `<span class="delta">${String(value).startsWith("-") ? "▼" : "▲"}</span>` : ""}${value}</div>
         <div class="kpi-note">${note}</div>
       </div>`;
   }
@@ -297,26 +213,26 @@
   function renderTimelineDetails() {
     const kpiEl = $("viewKpiStrip");
     const panelEl = $("belowGraphPanel");
-    const goodBad = v => v > 5 ? "var(--status-bad)" : "var(--status-good)";
+    const goodBad = v => v > 5 ? "bad" : "good";
 
     if (timeline === "daily") {
-      $("chartTitle").textContent = "Daily View — Cumulative Usage Today (Hour by Hour)";
-      $("chartSubtitle").textContent = "Smart plugs plus estimated untracked loads; dashed line = if the current draw continues";
+      $("chartTitle").textContent = "Cumulative usage today";
+      $("chartSubtitle").textContent = "kWh by hour: smart plugs plus estimated untracked loads. The dashed line shows the rest of the day if the current draw continues.";
       const plugs = daily.appliances.filter(a => a.tracked);
       const drawing = plugs.filter(a => a.watts_now > 0).length;
       kpiEl.innerHTML =
-        kpi("Used Today", `${num(daily.kwh_so_far, 3)} kWh`,
-            `${sgd(daily.cost_so_far_sgd)} today · ${num(daily.tracked_kwh, 3)} kWh from plugs`, "var(--color-x)")
-        + kpi("Live Household Draw", `${fc.live_watts.toLocaleString()} W`,
+        kpi("Used today", `${num(daily.kwh_so_far, 3)} kWh`,
+            `${sgd(daily.cost_so_far_sgd)} today · ${num(daily.tracked_kwh, 3)} kWh from plugs`, "actual")
+        + kpi("Live household draw", `${fc.live_watts.toLocaleString()} W`,
               `${drawing} of ${plugs.length} plugs drawing · ${sgd(fc.running_cost_per_hour)}/hour`)
-        + kpi("vs. Usual " + daily.weekday, signed(daily.vs_usual_pct, 0),
+        + kpi("vs. usual " + daily.weekday, signed(daily.vs_usual_pct, 0),
               `Usual by now ${num(daily.usual_kwh_by_now, 2)} kWh · target ${num(fc.limit_kwh / fc.days_in_month, 1)} kWh/day`,
               goodBad(daily.vs_usual_pct));
 
       panelEl.innerHTML = `
         <div class="sub-panel-header">
-          <span class="micro-label" style="margin:0;">Live Appliance Activity Today</span>
-          <span style="font-size:11.5px;color:var(--muted);">Updated every ${LIVE_POLL_MS / 1000} s</span>
+          <span class="micro-label" style="margin:0;">Live appliance activity</span>
+          <span>Updated every ${LIVE_POLL_MS / 1000} s</span>
         </div>
         ${daily.appliances.map(a => {
           const running = a.watts_now > 0;
@@ -329,21 +245,21 @@
               </div>
               <div style="text-align:right;font-variant-numeric:tabular-nums;">
                 <strong>${Math.round(a.watts_now)} W</strong>
-                <span style="color:var(--muted);margin-left:8px;">Today: <strong style="color:#344039;">${num(a.kwh_today, 3)} kWh</strong></span>
+                <span style="color:var(--muted);margin-left:8px;">Today <strong style="color:var(--text);">${num(a.kwh_today, 3)} kWh</strong></span>
               </div>
             </div>`;
         }).join("")}
         ${insightsHtml(daily.insights)}`;
     } else if (timeline === "weekly") {
-      $("chartTitle").textContent = "Weekly View — This Week (Mon–Sun)";
-      $("chartSubtitle").textContent = "Cumulative kWh: completed days, today so far, and the model's forecast for the rest of the week";
+      $("chartTitle").textContent = "Cumulative usage this week";
+      $("chartSubtitle").textContent = "kWh, Monday to Sunday: completed days, today so far, and the model's forecast for the rest of the week.";
       const chg = fc.bill.change_vs_last_month_pct;
       kpiEl.innerHTML =
-        kpi("Usage So Far & Limit", `${num(fc.month_to_date_kwh)} kWh`,
-            `${num(fc.pct_of_limit_used)}% of ${num(fc.limit_kwh)} kWh limit`, "var(--color-x)")
-        + kpi("Month-end Estimate", `${num(fc.projected_kwh)} kWh`,
-              `Est. bill: <strong>${sgd(fc.projected_cost)}</strong> · ${num(fc.exceed_probability_pct, 0)}% chance over limit`, "var(--color-y)")
-        + kpi("vs. Previous Month", `${signed(chg)} bill`,
+        kpi("Used this month", `${num(fc.month_to_date_kwh)} kWh`,
+            `${num(fc.pct_of_limit_used)}% of ${num(fc.limit_kwh)} kWh limit`, "actual")
+        + kpi("Month-end estimate", `${num(fc.projected_kwh)} kWh`,
+              `Est. bill <strong>${sgd(fc.projected_cost)}</strong> · ${num(fc.exceed_probability_pct, 0)}% chance over limit`, "forecast")
+        + kpi("vs. previous month", `${signed(chg)} bill`,
               `Last month: ${num(fc.last_month_kwh, 0)} kWh · ${sgd(fc.bill.last_month_sgd)}`, goodBad(chg));
 
       if (!report) { panelEl.innerHTML = ""; return; }
@@ -353,8 +269,8 @@
       const start = report.days_of_data - 6;
       panelEl.innerHTML = `
         <div class="sub-panel-header">
-          <span class="micro-label" style="margin:0;">Week ${report.week} report · Appliance ranking (days ${start}–${report.days_of_data})</span>
-          <span style="font-size:11.5px;color:var(--muted);">Latest completed week</span>
+          <span class="micro-label" style="margin:0;">Week ${report.week} · appliance ranking (days ${start}–${report.days_of_data})</span>
+          <span>Latest completed week</span>
         </div>
         ${rank.map((a, i) => rankRow(i, a.appliance,
           `<strong>${num(a.kwh_this_week, 2)} kWh</strong>
@@ -366,23 +282,23 @@
         </div>
         ${insightsHtml(report.insights)}`;
     } else {
-      $("chartTitle").textContent = `Monthly View — Day 1 to Day ${fc.days_in_month} Cumulative Curve`;
-      $("chartSubtitle").textContent = "Monthly energy use compared with your household benchmark and the model's month-end estimate";
+      $("chartTitle").textContent = `Cumulative usage, day 1 to ${fc.days_in_month}`;
+      $("chartSubtitle").textContent = "kWh this month against your household benchmark pace and the model's month-end estimate.";
       const h = fc.household;
       kpiEl.innerHTML =
-        kpi("Percentage of Limit Used", `${num(fc.pct_of_limit_used)}%`,
-            `${num(fc.month_to_date_kwh)} / ${num(fc.limit_kwh)} kWh`, "var(--color-x)")
-        + kpi("Running / Est. Monthly Bill", sgd(fc.cost_so_far),
-              `Projected: <strong style="color:var(--color-y);">${sgd(fc.projected_cost)}</strong>`)
-        + kpi("SG Household Benchmark", `${num(fc.limit_kwh)} kWh`,
-              `${escapeHtml(h.area)} · ${escapeHtml(h.flat_label)} ${h.limit_is_estimate ? "area average" : "average"}`, "var(--color-z)");
+        kpi("Limit used", `${num(fc.pct_of_limit_used)}%`,
+            `${num(fc.month_to_date_kwh)} / ${num(fc.limit_kwh)} kWh`, "actual")
+        + kpi("Running bill", sgd(fc.cost_so_far),
+              `Projected <strong>${sgd(fc.projected_cost)}</strong> at month end`, "forecast")
+        + kpi("Household benchmark", `${num(fc.limit_kwh)} kWh`,
+              `${escapeHtml(h.area)} · ${escapeHtml(h.flat_label)} ${h.limit_is_estimate ? "area average" : "average"}`, "benchmark");
 
       if (!report) { panelEl.innerHTML = ""; return; }
       if (report.ok === false) { panelEl.innerHTML = `<div class="empty-appliances">${escapeHtml(report.error)}</div>`; return; }
       panelEl.innerHTML = `
         <div class="sub-panel-header">
-          <span class="micro-label" style="margin:0;">Appliance Share of This Month's Usage</span>
-          <span style="font-size:11.5px;color:var(--muted);">Completed days, up to ${fmtDate(report.as_of, false)}</span>
+          <span class="micro-label" style="margin:0;">Appliance share of this month's usage</span>
+          <span>Completed days, up to ${fmtDate(report.as_of, false)}</span>
         </div>
         ${report.appliances.ranking.map((a, i) => rankRow(i, a.appliance,
           `<strong>${num(a.share_of_usage_pct)}% of usage</strong>
@@ -418,8 +334,8 @@
           <button type="button" class="power-switch ${v.on ? "is-on" : "is-off"}" role="switch" aria-checked="${v.on}"
                   aria-label="${v.on ? "Turn off" : "Turn on"} ${escapeHtml(v.name)}" data-toggle="${escapeHtml(v.name)}"><span></span></button>
           <span class="switch-label">${v.on ? "On" : "Off"}</span>
-          <button type="button" data-remove="${escapeHtml(v.name)}" title="Remove virtual plug"
-                  style="border:0;background:none;color:var(--muted);cursor:pointer;font-size:16px;">×</button>`
+          <button type="button" class="icon-btn" data-remove="${escapeHtml(v.name)}" title="Remove virtual plug"
+                  aria-label="Remove ${escapeHtml(v.name)}">×</button>`
         : `<span class="switch-label">${a.tracked ? (a.online ? "Online" : "Offline") : "—"}</span>`;
       return `
         <div class="app-card">
@@ -432,9 +348,8 @@
                 <span style="font-size:11.5px;color:var(--muted);font-weight:600;">(${status})</span>
               </div>
               <div class="app-metrics">
-                Today: <strong style="color:#33413a;">${num(a.kwh_today, 3)} kWh</strong>
-                (<strong style="color:var(--cost-accent);">${sgd(a.cost_today_sgd)}</strong>)
-                ${monthKwh !== null ? ` • This month (measured): <strong style="color:#33413a;">${num(monthKwh, 2)} kWh</strong>` : ""}
+                Today <strong>${num(a.kwh_today, 3)} kWh</strong> · <strong>${sgd(a.cost_today_sgd)}</strong>
+                ${monthKwh !== null ? ` · This month (measured) <strong>${num(monthKwh, 2)} kWh</strong>` : ""}
               </div>
               <div class="bench-tags">${usualTag}${kindTag}</div>
             </div>
@@ -517,6 +432,7 @@
   }
 
   // ------------------------------------------------------------------- canvas chart
+  const PAD_LEFT = 40;
   function drawChart(ds) {
     lastDs = ds;
     const canvas = $("energyChart");
@@ -528,39 +444,57 @@
     ctx.scale(dpr, dpr);
 
     const W = rect.width, H = rect.height;
-    const pad = { top: 38, right: 18, bottom: 28, left: 44 };
+    const pad = { top: 40, right: 12, bottom: 26, left: PAD_LEFT };
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
     ctx.clearRect(0, 0, W, H);
 
+    const C = {
+      actual: css("--series-actual"), forecast: css("--series-forecast"), benchmark: css("--series-benchmark"),
+      grid: css("--grid"), axis: css("--text-3"), surface: css("--surface"), crosshair: css("--border-strong")
+    };
+    // y-axis: 4–5 ticks on round numbers (1, 2, 2.5 or 5 × 10^n)
     const allVals = [...ds.actual, ...ds.forecast, ...ds.limitLine].filter(v => v !== null);
-    const maxY = Math.max(...allVals, 1) * 1.12;
+    const rawMax = Math.max(...allVals, 0.1) * 1.05;
+    const mag = 10 ** Math.floor(Math.log10(rawMax / 4));
+    const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => rawMax / s <= 5);
+    const ticks = Math.ceil(rawMax / step);
+    const maxY = ticks * step;
     const xFor = idx => pad.left + (idx / (ds.labels.length - 1)) * plotW;
     const yFor = val => pad.top + plotH - (val / maxY) * plotH;
 
-    ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+    // recessive grid + axis labels
+    ctx.font = `11px ${css("--font")}`;
+    ctx.fillStyle = C.axis;
+    ctx.strokeStyle = C.grid;
     ctx.lineWidth = 1;
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "11px sans-serif";
     ctx.textAlign = "right";
-    for (let i = 0; i <= 4; i++) {
-      const val = (maxY * i) / 4;
-      const y = yFor(val);
+    const decimals = step < 1 ? (step < 0.1 ? 2 : 1) : 0;
+    for (let i = 0; i <= ticks; i++) {
+      const val = step * i;
+      const y = Math.round(yFor(val)) + 0.5;
       ctx.beginPath();
       ctx.moveTo(pad.left, y);
       ctx.lineTo(W - pad.right, y);
       ctx.stroke();
-      ctx.fillText(val.toFixed(val < 20 ? 1 : 0), pad.left - 6, y + 4);
+      ctx.fillText(val.toFixed(decimals), pad.left - 8, y + 4);
     }
+    ctx.textAlign = "left";
+    ctx.fillText("kWh", 0, pad.top - 14);
+    // x labels: keep the first/last inside the canvas instead of clipping them
+    ds.labels.forEach((lbl, idx) => {
+      if (!lbl) return;
+      const x = xFor(idx), half = ctx.measureText(lbl).width / 2;
+      ctx.textAlign = x + half > W ? "right" : "center";
+      ctx.fillText(lbl, x + half > W ? W : x, H - 6);
+    });
 
-    ctx.textAlign = "center";
-    ds.labels.forEach((lbl, idx) => { if (lbl) ctx.fillText(lbl, xFor(idx), H - 8); });
-
-    const dotR = ds.labels.length > 12 ? 2.5 : 4;
-    function drawSeries(arr, color, dash, drawDots) {
+    function drawSeries(arr, color, dash) {
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2;
+      ctx.lineJoin = "round";
+      ctx.lineCap = "round";
       ctx.setLineDash(dash);
       ctx.beginPath();
       let started = false;
@@ -571,40 +505,50 @@
       });
       ctx.stroke();
       ctx.restore();
-      if (drawDots) {
-        ctx.fillStyle = color;
-        arr.forEach((val, idx) => {
-          if (val === null) return;
-          ctx.beginPath();
-          ctx.arc(xFor(idx), yFor(val), dotR, 0, Math.PI * 2);
-          ctx.fill();
-        });
-      }
     }
-    drawSeries(ds.limitLine, "#7b78d1", [3, 5], false);   // Colour Z: household benchmark pace
-    drawSeries(ds.forecast, "#e88932", [7, 5], true);     // Colour Y: model forecast
-    drawSeries(ds.actual, "#35a86b", [], true);           // Colour X: actual usage
+    function marker(idx, val, color) {
+      if (val === null || val === undefined) return;
+      ctx.beginPath();
+      ctx.arc(xFor(idx), yFor(val), 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = C.surface;   // 2px surface ring
+      ctx.stroke();
+    }
+    drawSeries(ds.limitLine, C.benchmark, [2, 4]);   // household benchmark pace (reference line)
+    drawSeries(ds.forecast, C.forecast, [6, 4]);     // model forecast
+    drawSeries(ds.actual, C.actual, []);             // actual usage
+
+    // end-of-line markers: latest actual, final forecast
+    const lastIdx = arr => { for (let i = arr.length - 1; i >= 0; i--) if (arr[i] !== null) return i; return -1; };
+    const la = lastIdx(ds.actual), lf = lastIdx(ds.forecast);
+    if (lf >= 0) marker(lf, ds.forecast[lf], C.forecast);
+    if (la >= 0) marker(la, ds.actual[la], C.actual);
 
     const tip = $("chartTooltip");
     if (hoverIndex !== null && hoverIndex >= 0 && hoverIndex < ds.labels.length) {
-      const hx = xFor(hoverIndex);
+      const hx = Math.round(xFor(hoverIndex)) + 0.5;
       ctx.save();
-      ctx.strokeStyle = "rgba(100, 116, 139, 0.45)";
+      ctx.strokeStyle = C.crosshair;
       ctx.lineWidth = 1;
-      ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(hx, pad.top);
       ctx.lineTo(hx, pad.top + plotH);
       ctx.stroke();
       ctx.restore();
       const act = ds.actual[hoverIndex], fct = ds.forecast[hoverIndex], lim = ds.limitLine[hoverIndex];
+      marker(hoverIndex, lim, C.benchmark);
+      marker(hoverIndex, fct, C.forecast);
+      marker(hoverIndex, act, C.actual);
+      const item = (cls, label, v) => `<span class="tip-item"><span class="dot ${cls}"></span>${label} <strong>${v} kWh</strong></span>`;
       const parts = [`<strong>${escapeHtml(ds.tips[hoverIndex])}</strong>`];
-      if (act !== null) parts.push(`<span style="color:#35a86b;">Actual: ${act} kWh</span>`);
-      if (fct !== null) parts.push(`<span style="color:#e88932;">Forecast: ${fct} kWh</span>`);
-      if (lim !== null) parts.push(`<span style="color:#7b78d1;">Benchmark: ${lim} kWh</span>`);
-      tip.innerHTML = parts.join(" • ");
+      if (act !== null) parts.push(item("actual", "Used", act));
+      if (fct !== null) parts.push(item("forecast", "Forecast", fct));
+      if (lim !== null) parts.push(item("benchmark", "Benchmark", lim));
+      tip.innerHTML = parts.join("");
     } else {
-      tip.textContent = "Hover or tap along the curve to inspect values";
+      tip.textContent = "Hover or tap the chart to inspect values";
     }
   }
 
@@ -613,7 +557,7 @@
   function handlePointer(clientX) {
     if (!lastDs) return;
     const rect = canvasEl.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left - 44) / (rect.width - 44 - 18)));
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left - PAD_LEFT) / (rect.width - PAD_LEFT - 12)));
     hoverIndex = Math.round(ratio * (lastDs.labels.length - 1));
     renderUI();
   }

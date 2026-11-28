@@ -115,13 +115,14 @@ def live_state():
 # ----------------------------------------------------------------------------- pages
 @app.get("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", page="overview")
 
 
-# Daily/weekly/monthly dashboards (templates/<page>.html). The .html aliases keep the
-# pages' own tab links (href="weekly.html") working when served through Flask.
+# Daily/weekly/monthly dashboards share templates/period.html; `page` picks the view.
+# All pages extend templates/base.html (shared header, nav and static/app.css).
+# The .html aliases keep old links (e.g. /weekly.html) working.
 for _page in ("daily", "weekly", "monthly"):
-    _view = (lambda p: lambda: render_template(f"{p}.html"))(_page)
+    _view = (lambda p: lambda: render_template("period.html", page=p))(_page)
     app.add_url_rule(f"/{_page}", f"{_page}_page", _view)
     app.add_url_rule(f"/{_page}.html", f"{_page}_file", _view)
 
