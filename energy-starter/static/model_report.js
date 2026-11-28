@@ -18,20 +18,23 @@
   const NOT_READY = "The prediction appears after the first full week of the month. Check back after Sunday.";
 
   // ---------- rendering
-  const box = (label, value, note, tone) => `
+  // status: optional mood sprite + label under the note (never colour alone)
+  const box = (label, value, note, status) => `
     <div class="kpi-box">
       <div class="kpi-lbl">${label}</div>
-      <div class="kpi-val">${value}${tone ? ` <span class="tag ${tone[0]}">${tone[1]}</span>` : ""}</div>
+      <div class="kpi-val">${value}</div>
       <div class="kpi-note">${note}</div>
+      ${status ? `<div class="kpi-note">${status}</div>` : ""}
     </div>`;
 
   function kpis(w) {
     const p = w.prediction, b = w.bill;
     const up = b.change_vs_last_month_pct > 0;
+    const mood = p.mood || (p.will_exceed_limit ? "worried" : "happy");
     return `<div class="view-kpis model-kpis">
       ${box("Predicted month-end", `${num(p.end_of_month_kwh)} kWh`,
             `Likely ${num(p.range_80pct_kwh[0])}–${num(p.range_80pct_kwh[1])} · limit ${num(w.limit_kwh)}`,
-            p.will_exceed_limit ? ["bad", "over limit"] : ["good", "under limit"])}
+            HE.mood(mood, HE.moodLabel(mood, w.month_to_date_kwh >= w.limit_kwh)))}
       ${box("Chance of exceeding", `${num(p.exceed_probability_pct, 0)}%`,
             p.estimated_limit_crossing_date ? `Expected to cross ${fmtDate(p.estimated_limit_crossing_date, false)}` : "Not expected to cross")}
       ${box("Projected bill", sgd(b.projected_sgd),
@@ -53,7 +56,7 @@
           <span class="mc-delta ${vs > 10 ? "bad" : vs < -10 ? "good" : ""}">${signed(vs, 0)}</span></div>
       </div>`;
     }).join("");
-    return `<div class="sub-panel-header" style="margin-top:18px;"><span class="micro-label" style="margin:0;">Top appliances this week (week ${esc(w.week)})</span>
+    return `<div class="sub-panel-header mc-section"><span class="micro-label" style="margin:0;">Top appliances this week (week ${esc(w.week)})</span>
         <span>% vs a usual week</span></div>
       <div class="legend-bar" style="margin:8px 0 4px;">
         <span class="legend-item"><span class="swatch block actual"></span>Used</span>

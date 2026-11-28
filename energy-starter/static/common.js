@@ -1,5 +1,5 @@
 // Shared helpers for every page: formatting, fetch, the live badge in the top bar, one inline
-// stroke icon set (no emoji as UI icons), the insights list and the usage breakdown table.
+// pixel icon set (no emoji as UI icons), the mood sprites, the insights list and the usage table.
 window.HE = (() => {
   "use strict";
 
@@ -10,20 +10,110 @@ window.HE = (() => {
   const sgd = v => `S$${Number(v || 0).toFixed(2)}`;
   const signed = (v, d = 1) => `${v >= 0 ? "+" : ""}${Number(v).toFixed(d)}%`;
 
-  // ------------------------------------------------------------------- icons
-  // Lucide-style 24px stroke paths, inlined so the dashboards work offline on the ESP32 network.
-  const PATHS = {
-    snowflake: '<line x1="2" x2="22" y1="12" y2="12"/><line x1="12" x2="12" y1="2" y2="22"/><path d="m20 16-4-4 4-4"/><path d="m4 8 4 4-4 4"/><path d="m16 4-4 4-4-4"/><path d="m8 20 4-4 4 4"/>',
-    fridge: '<path d="M5 6a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6Z"/><path d="M5 10h14"/><path d="M15 7v6"/>',
-    tv: '<rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/>',
-    door: '<path d="M18 20V6a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v14"/><path d="M2 20h20"/><path d="M14 12v.01"/>',
-    plug: '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
-    bulb: '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/>',
+  // ------------------------------------------------------------------- pixel grids
+  // Icons and sprites are drawn as character grids and turned into one SVG path per colour:
+  // each run of a character on a row becomes a 1-unit-tall rectangle. Inlined, so the dashboards
+  // work offline on the ESP32 network. Rendered with shape-rendering: crispEdges (see app.css).
+  function gridPath(rows, ch) {
+    let d = "";
+    rows.forEach((row, y) => {
+      for (let x = 0; x < row.length; x++) {
+        if (row[x] !== ch) continue;
+        let w = 1;
+        while (row[x + w] === ch) w++;
+        d += `M${x} ${y}h${w}v1h-${w}z`;
+        x += w - 1;
+      }
+    });
+    return d;
+  }
+
+  // ------------------------------------------------------------------- icons (16×16, one colour)
+  const ICONS = {
+    snowflake: [
+      "................", ".......##.......", "......####......", "..#....##....#..",
+      "...#...##...#...", "....#..##..#....", ".....#.##.#.....", ".##############.",
+      ".##############.", ".....#.##.#.....", "....#..##..#....", "...#...##...#...",
+      "..#....##....#..", "......####......", ".......##.......", "................"],
+    fridge: [
+      "................", "...##########...", "...#........#...", "...#.#......#...",
+      "...#.#......#...", "...#........#...", "...##########...", "...#........#...",
+      "...#.#......#...", "...#.#......#...", "...#.#......#...", "...#........#...",
+      "...#........#...", "...##########...", "....#......#....", "................"],
+    tv: [
+      "................", "................", ".....#....#.....", "......#..#......",
+      ".......##.......", ".##############.", ".#............#.", ".#............#.",
+      ".#............#.", ".#............#.", ".#............#.", ".#............#.",
+      ".##############.", "................", "....########....", "................"],
+    door: [
+      "................", "....########....", "....#......#....", "....#......#....",
+      "....#......#....", "....#......#....", "....#......#....", "....#....#.#....",
+      "....#......#....", "....#......#....", "....#......#....", "....#......#....",
+      "....#......#....", "..############..", "................", "................"],
+    plug: [
+      "................", ".....#....#.....", ".....#....#.....", ".....#....#.....",
+      "...##########...", "...#........#...", "...#........#...", "...#........#...",
+      "....#......#....", ".....#....#.....", "......####......", ".......##.......",
+      ".......##.......", ".......##.......", "................", "................"],
+    bulb: [
+      "................", ".....######.....", "....#......#....", "...#........#...",
+      "...#........#...", "...#........#...", "...#........#...", "....#......#....",
+      ".....#....#.....", ".....#....#.....", ".....######.....", "................",
+      ".....######.....", "......####......", "................", "................"],
+    sliders: [
+      "................", "..........###...", ".##############.", "..........###...",
+      "................", "................", "....###.........", ".##############.",
+      "....###.........", "................", "................", "........###.....",
+      ".##############.", "........###.....", "................", "................"],
+    bolt: [
+      "................", "................", ".........####...", "........####....",
+      ".......####.....", "......####......", ".....####.......", "....#########...",
+      "...#########....", "......####......", ".....####.......", "....####........",
+      "...####.........", "..####..........", "................", "................"],
   };
-  const svg = name => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name]}</svg>`;
+  const ICON_PATHS = Object.fromEntries(Object.entries(ICONS).map(([k, rows]) => [k, gridPath(rows, "#")]));
+  const svg = name => `<svg class="ico" viewBox="0 0 16 16" fill="currentColor" shape-rendering="crispEdges" aria-hidden="true"><path d="${ICON_PATHS[name]}"/></svg>`;
   const CATEGORY_ICON = { aircon: "snowflake", ac: "snowflake", fridge: "fridge", tv: "tv" };
   // icon for a category name: the 3 sensors, "Room N", else a generic plug
   const icon = category => svg(CATEGORY_ICON[String(category).toLowerCase()] || (/^Room \d+$/.test(category) ? "door" : "plug"));
+
+  // ------------------------------------------------------------------- mood sprites (16×12)
+  // The model's mood (happy / neutral / worried / angry) plus "idle" for offline / no data.
+  // Status markers only: always rendered with a text label, never as decoration.
+  // # body (status colour)  o ink  p cheek  b sweat
+  const BODY_TOP = ["................", ".....######.....", "...##########...", "..############.."];
+  const BODY_END = ["..############..", "...##########...", "................"];
+  const EYES = [".###oo####oo###.", ".###oo####oo###."];
+  const ROW = ".##############.";
+  const SPRITES = {
+    happy:   [...BODY_TOP, ...EYES, ROW, ".pp##o####o##pp.", ".#####oooo#####.", ...BODY_END],
+    neutral: [...BODY_TOP, ...EYES, ROW, ROW, ".#####oooo#####.", ...BODY_END],
+    worried: ["..............b.", ".....######...b.", "...##########.b.", "..############..",
+              ...EYES, ROW, ".######oo######.", ".######oo######.", ...BODY_END],
+    angry:   [...BODY_TOP.slice(0, 3), "..#oo######oo#..", ".###ooo##ooo###.", ".####oo##oo####.",
+              ROW, ".#####oooo#####.", ".####o####o####.", ...BODY_END],
+    idle:    [...BODY_TOP, ROW, ".###oo####oo###.", ROW, ROW, ".######oo######.", ...BODY_END],
+  };
+  const MOOD_COLOUR = { happy: "--good", neutral: "--fair", worried: "--warn", angry: "--crit", idle: "--idle" };
+  const PART_COLOUR = { "#": null, o: "--bg", p: "--cheek", b: "--sweat" };
+  const spriteSvg = mood => {
+    const rows = SPRITES[mood] || SPRITES.idle;
+    const paths = Object.entries(PART_COLOUR).map(([ch, v]) => {
+      const d = gridPath(rows, ch);
+      return d ? `<path style="fill:var(${v || MOOD_COLOUR[mood] || MOOD_COLOUR.idle})" d="${d}"/>` : "";
+    }).join("");
+    return `<svg class="sprite" viewBox="0 0 16 12" shape-rendering="crispEdges" aria-hidden="true">${paths}</svg>`;
+  };
+  // plain-language label for the month's mood (projection vs limit; see model/simulate_usage.py MOODS)
+  const moodLabel = (mood, overNow) => ({
+    happy: "On track", neutral: "Close to your limit", worried: "Likely to go over",
+    angry: overNow ? "Over your limit" : "Heading well over", idle: "No data yet",
+  })[mood] || "No data yet";
+  const mood = (name, label, large = false) =>
+    `<span class="mood${large ? " lg" : ""}">${spriteSvg(name)}<span>${escapeHtml(label)}</span></span>`;
+
+  // server-rendered placeholders (<span data-icon="name">) in templates/base.html
+  document.querySelectorAll("[data-icon]").forEach(el => { el.outerHTML = svg(el.dataset.icon); });
 
   function fmtDate(iso, withWeekday = true) {
     const d = new Date(`${iso}T00:00:00`);
@@ -101,6 +191,6 @@ window.HE = (() => {
     return { online: s.filter(r => r.online).length, total: s.length };
   };
 
-  return { $, escapeHtml, num, sgd, signed, icon, svg, fmtDate, getJSON, setConnection, SERVER_DOWN,
+  return { $, escapeHtml, num, sgd, signed, icon, svg, mood, moodLabel, fmtDate, getJSON, setConnection, SERVER_DOWN,
            householdLine, insights, usageTable, sensorsOnline };
 })();

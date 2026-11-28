@@ -24,7 +24,8 @@ energy-starter/
 ├── templates/period.html       # Daily/Weekly/Monthly dashboards (one template, `page` picks the view)
 ├── static/                     # no CDN, so pages work offline on the ESP32 network
 │   ├── app.css                 # shared design system for every page
-│   ├── common.js               # shared helpers (formatting, fetch, live badge, icons, usage table)
+│   ├── common.js               # shared helpers (formatting, fetch, live badge, pixel icons, mood sprites, usage table)
+│   ├── fonts/                  # Pixelify Sans (OFL), self-hosted display font
 │   └── dashboard.js            # daily/weekly/monthly logic + canvas chart
 ├── esp32_hub/esp32_hub.ino     # creates EnergyHub Wi-Fi, forwards readings to Flask
 └── esp32_plug/esp32_plug.ino   # one per appliance, sends readings to the hub

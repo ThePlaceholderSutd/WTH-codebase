@@ -42,9 +42,12 @@
       </div>
     </div>
     <div class="hero-card">
-      <div>
-        <div class="micro-label">Running bill {{ hero[0] }} · <span id="tariffLabel">–</span>/kWh</div>
-        <div id="heroRunningBill" class="hero-bill">–</div>
+      <div class="hero-top">
+        <div>
+          <div class="micro-label">Running bill {{ hero[0] }} · <span id="tariffLabel">–</span>/kWh</div>
+          <div id="heroRunningBill" class="hero-bill">–</div>
+        </div>
+        {% if page == "monthly" %}<span id="heroMood"></span>{% endif %}
       </div>
       <div class="hero-sub">
         <span>{{ hero[1] }} <strong id="heroLimitLabel">–</strong></span>

@@ -45,6 +45,7 @@
           <h2 class="section-title" id="limitHeading">Monthly limit</h2>
           <p class="section-sub" id="limit-sub">–</p>
         </div>
+        <span id="limitMood"></span>
       </div>
       <div class="legend-bar">
         <span class="legend-item"><span class="swatch block actual"></span>Used so far</span>
@@ -122,6 +123,7 @@
     $("scale-max").textContent = `${num(scaleMax, 0)} kWh`;
     $("meter").setAttribute("aria-label",
       `Used ${num(fc.month_to_date_kwh, 0)} kWh, projected ${num(fc.projected_kwh, 0)} kWh, limit ${num(fc.limit_kwh, 0)} kWh`);
+    $("limitMood").innerHTML = HE.mood(fc.mood, HE.moodLabel(fc.mood, fc.over_limit), true);
     const left = fc.limit_kwh - fc.month_to_date_kwh;
     $("limit-sub").textContent = fc.over_limit
       ? `${num(-left, 0)} kWh over this month's limit.`

@@ -96,6 +96,8 @@
     $("heroRunningBill").textContent = sgd(cost);
     $("heroLimitLabel").textContent = `${num(limit)} kWh${h.limit_is_estimate ? " (est.)" : ""}`;
     $("heroLimitPct").textContent = `${num(limit ? kwh / limit * 100 : 0)}%`;
+    // monthly page: the month's mood sprite (projection vs limit), always with its label
+    if ($("heroMood")) $("heroMood").innerHTML = HE.mood(fc.mood, HE.moodLabel(fc.mood, fc.over_limit), true);
   }
 
   // One ledger per page: days (daily), Monday–Sunday weeks (weekly), months (monthly). Newest first.
@@ -399,8 +401,8 @@
       ctx.save();
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
-      ctx.lineJoin = "round";
-      ctx.lineCap = "round";
+      ctx.lineJoin = "miter";   // pixel profile: square joins and ends, no rounded caps
+      ctx.lineCap = "butt";
       ctx.setLineDash(dash);
       ctx.beginPath();
       let started = false;
@@ -412,18 +414,17 @@
       ctx.stroke();
       ctx.restore();
     }
+    // square 8px marker on whole pixels, with a 2px surface ring
     function marker(idx, val, color) {
       if (val === null || val === undefined) return;
-      ctx.beginPath();
-      ctx.arc(xFor(idx), yFor(val), 4.5, 0, Math.PI * 2);
+      const x = Math.round(xFor(idx)) - 4, y = Math.round(yFor(val)) - 4;
+      ctx.fillStyle = C.surface;
+      ctx.fillRect(x - 2, y - 2, 12, 12);
       ctx.fillStyle = color;
-      ctx.fill();
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = C.surface;   // 2px surface ring
-      ctx.stroke();
+      ctx.fillRect(x, y, 8, 8);
     }
     drawSeries(ds.limitLine, C.benchmark, [2, 4]);   // household benchmark pace (reference line)
-    drawSeries(ds.forecast, C.forecast, [6, 4]);     // model forecast
+    drawSeries(ds.forecast, C.forecast, [8, 4]);     // model forecast
     drawSeries(ds.actual, C.actual, []);             // actual usage
 
     // end-of-line markers: latest actual, final forecast
