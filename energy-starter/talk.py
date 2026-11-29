@@ -1,6 +1,8 @@
 import os
+import sys
 import json
 import shutil
+import select
 import subprocess
 import tempfile
 import pickle
@@ -22,20 +24,20 @@ from sentence_transformers import SentenceTransformer
 from pathlib import Path
 
 hf_logging.set_verbosity_error()
-                            # reads GROQ_API_KEY from .env
 
 BASE = Path(__file__).resolve().parent.parent
 PORT = "/dev/ttyACM0"
 BAUD_RATE = 115200
+USE_ESP = True                                # True = still send answers to the ESP over serial (output only)
 WHISPER_DIR = os.path.join(BASE.parent, "whisper-tiny")
-load_dotenv(os.path.join(BASE,".env"))      
+load_dotenv(os.path.join(BASE, ".env"))
 USE_SERVER = True                             # False = skip Flask, print placeholder answers
 API_URL = "http://localhost:5000/api/ask"     # Flask on Windows + WSL2: use the Windows host IP
 SPEAK = True                                  # speak answers with espeak (skipped if not installed)
-MAX_SECONDS = 20                              # safety cutoff if the button release is lost
+MAX_SECONDS = 20                              # auto-stop if Enter isn't pressed again
 MIN_SECONDS = 0.4                             # ignore accidental taps
 
-GROQ_MODEL = "openai/gpt-oss-120b"           # open-source model on Groq; change if it is retired
+GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_SYSTEM = ("You are a friendly voice assistant on a small home energy device. "
                "Answer in one or two short plain sentences, no lists, no markdown, no emojis.")
 
@@ -46,9 +48,9 @@ target_cols = [
 ]
 
 emb_model = SentenceTransformer(os.path.join(BASE.parent, "local_model"))
-with open(("reg_model/cater.pkl"), "rb") as f:
+with open("reg_model/cater.pkl", "rb") as f:
     model = pickle.load(f)
-with open(("reg_model/encode.pkl"), "rb") as f:
+with open("reg_model/encode.pkl", "rb") as f:
     encoder = pickle.load(f)
 
 asr = pipeline(
@@ -61,9 +63,17 @@ groq_client = Groq(timeout=8.0) if os.environ.get("GROQ_API_KEY") else None
 if groq_client is None:
     print("GROQ_API_KEY not set: off-topic questions will get a fixed reply.")
 
-ser = serial.Serial(PORT, BAUD_RATE, timeout=0.1)
-time.sleep(2)
-ser.reset_input_buffer()
+# Serial is output only now (nothing is read from it)
+ser = None
+if USE_ESP:
+    try:
+        ser = serial.Serial(PORT, BAUD_RATE, timeout=0.1)
+        time.sleep(2)
+        print(f"ESP output port open: {ser.port} @ {ser.baudrate}")
+    except Exception as e:
+        print("ESP not available, continuing without it:", e)
+        ser = None
+
 # recording state
 rec_proc = None
 rec_tmp = None
@@ -72,10 +82,15 @@ rec_start = 0.0
 
 
 def send_to_esp(message):
+    if ser is None:
+        return
     if isinstance(message, (dict, list)):
         message = json.dumps(message, separators=(",", ":"))
-    ser.write((message + "\n").encode("utf-8"))
-    ser.flush()
+    try:
+        ser.write((message + "\n").encode("utf-8"))
+        ser.flush()
+    except Exception as e:
+        print("ESP write error:", e)
 
 
 def load_wav(path):
@@ -106,7 +121,7 @@ def start_recording():
         start_new_session=True,
     )
     rec_start = time.time()
-    print("Recording... (release the button when done)")
+    print(f"Recording... press Enter to stop (auto-stops after {MAX_SECONDS}s)")
 
 
 def stop_recording():
@@ -196,7 +211,7 @@ def process(audio, sr):
         print("Off-topic, asking Groq...")
         reply = {"answer": chat_answer(text), "action": None}
     else:
-        reply = get_reply({**labels, "text": text})  # text lets the server catch a wrong appliance label
+        reply = get_reply({**labels, "text": text})
     print("Answer:", reply["answer"])
     send_to_esp({"say": reply["answer"], "action": reply.get("action"), "labels": labels})
     speak(reply["answer"])
@@ -227,31 +242,34 @@ def finish_recording():
         print("Too short or no audio, ignored.")
         return
     process(*result)
-    ser.reset_input_buffer()      # drop presses made while busy
 
 
-print(f"Port open: {ser.port} @ {ser.baudrate}")
+def wait_for_enter(timeout=None):
+    """Block until Enter is pressed. Returns False if the timeout expired first."""
+    ready, _, _ = select.select([sys.stdin], [], [], timeout)
+    if ready:
+        sys.stdin.readline()
+        return True
+    return False
+
+
 print(f"Server: {API_URL if USE_SERVER else 'OFF (labels only)'}")
 print_appliances()
-print("Ready. Hold the button to talk (Ctrl+C to quit)...")
 try:
     while True:
-        line = ser.readline().decode("utf-8", errors="replace").strip()
-        if line == "BTN_DOWN":
-            start_recording()
-        elif line == "BTN_UP":
-            finish_recording()
-            print("Ready.")
-        elif line:
-            print("ESP:", line)
-
-        if rec_proc and time.time() - rec_start > MAX_SECONDS:
+        print("\nPress Enter to start recording (Ctrl+C to quit)...")
+        wait_for_enter()                     # wait for first Enter
+        start_recording()
+        if not wait_for_enter(MAX_SECONDS):  # second Enter stops it
             print("Max recording time reached.")
-            finish_recording()
-            print("Ready.")
+        finish_recording()
+        # discard any extra Enter presses made while processing
+        while select.select([sys.stdin], [], [], 0)[0]:
+            sys.stdin.readline()
 except KeyboardInterrupt:
     pass
 finally:
     if rec_proc:
         rec_proc.terminate()
-    ser.close()
+    if ser:
+        ser.close()
