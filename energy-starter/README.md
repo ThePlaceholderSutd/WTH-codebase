@@ -119,3 +119,7 @@ The forecast comes from the prediction model in `model/` and runs in **hybrid** 
 The tariff (`TARIFF_SGD_PER_KWH` in `model/simulate_usage.py`) is the SP Group Q4 2026 rate including GST.
 
 **Hub / phone page:** re-send each appliance's current state at least every 10 s, not only when it changes. Otherwise the plug shows offline after 15 s, and gaps longer than 60 s are not counted as energy.
+
+## Install the embedding model using "python install.py"
+## Install whisper " curl -LsSf https://hf.co/cli/install.sh | bash
+##                   hf download openai/whisper-tiny --local-dir ./whisper-tiny ""

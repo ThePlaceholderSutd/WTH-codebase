@@ -6,6 +6,8 @@ Forecasts and reports come from the prediction model in model/ (see model/engine
 model/history_db.py can also persist the synthetic history into energy.db (`daily_kwh` table):
   python model/history_db.py
 
+Voice assistant: talk.py POSTs classifier labels to /api/ask (see the voice section below).
+
 Run:  python app.py   (listens on all interfaces, port 5000)
 """
 import datetime as dt
@@ -237,6 +239,196 @@ def report_monthly():
     now, today_kwh, live_watts, _ = live_state()
     proj = engine.live_forecast(hh, today_kwh, live_watts, now)["projected_kwh"]
     return jsonify({**engine.monthly_report(hh, projected_kwh=proj), "needs_setup": needs_setup})
+
+
+# ----------------------------------------------------------------------------- voice assistant
+# talk.py POSTs the classifier labels (plus the heard text) to /api/ask and speaks the answer.
+# The household has 3 sensors, so every classifier appliance label is mapped to one of 3 groups.
+import difflib
+import re
+
+SENSOR_ALIASES = {          # group -> every word that should mean it (case/space/underscore-proof)
+    "aircon": ["aircon", "air conditioner", "air conditioning", "air con", "ac"],
+    "fridge": ["fridge", "refrigerator"],
+    "tv": ["tv", "television", "smart tv"],
+}
+SPOKEN = {"aircon": "air conditioner", "fridge": "fridge", "tv": "TV"}
+CONTROLLABLE = set()        # groups that really have a relay, e.g. {"aircon"}
+NO_APPLIANCE = {"noappliance", "notenergyrelated", "unknownappliance", "none", "nan", ""}
+
+
+def norm(s):
+    """'Air_Conditioner ' -> 'air conditioner'"""
+    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
+
+def key(s):
+    """Comparison key: lowercase, no spaces/underscores, no plural 's'. 'TVs' -> 'tv'"""
+    k = norm(s).replace(" ", "")
+    return k[:-1] if len(k) > 2 and k.endswith("s") else k
+
+
+ALIAS_INDEX = {key(w): g for g, words in SENSOR_ALIASES.items() for w in words + [g]}
+
+
+def group_of(name):
+    """Any spelling of an appliance/plug name -> 'aircon' | 'fridge' | 'tv' | None."""
+    k = key(name)
+    if k in NO_APPLIANCE:
+        return None
+    if k in ALIAS_INDEX:
+        return ALIAS_INDEX[k]
+    m = difflib.get_close_matches(k, list(ALIAS_INDEX), n=1, cutoff=0.85)
+    return ALIAS_INDEX[m[0]] if m else None
+
+
+def group_from_text(text):
+    """Fallback: find a sensor word in what Whisper heard."""
+    words = norm(text).split()
+    for n in (2, 1):
+        for i in range(len(words) - n + 1):
+            g = ALIAS_INDEX.get(key(" ".join(words[i:i + n])))
+            if g:
+                return g
+    for w in words:
+        if len(w) >= 4:
+            m = difflib.get_close_matches(key(w), list(ALIAS_INDEX), n=1, cutoff=0.85)
+            if m:
+                return ALIAS_INDEX[m[0]]
+    return None
+
+
+def sensor_plugs(group=None):
+    """Real plug names in the database that belong to `group` (or to any sensor if None)."""
+    with db() as con:
+        names = [r[0] for r in con.execute("SELECT DISTINCT plug FROM readings")]
+    out = []
+    for p in names:
+        if not is_sensor(p):
+            continue
+        if group is None or group in (group_of(p), group_of(str(engine.plug_to_appliance(p)))):
+            out.append(p)
+    return out
+
+
+def time_window(tctx):
+    """time_context label -> (start_ts, end_ts, spoken). Dataset labels: unspecified, weekend_use,
+    peak_period, overnight_usage, off_peak_period, overnight."""
+    t = (tctx or "").lower()
+    now = dt.datetime.now()
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    if "overnight" in t:
+        end = min(today + dt.timedelta(hours=6), now)
+        return (today - dt.timedelta(hours=2)).timestamp(), end.timestamp(), "overnight"
+    if "weekend" in t:
+        sat = today - dt.timedelta(days=(today.weekday() - 5) % 7)
+        return sat.timestamp(), min(sat + dt.timedelta(days=2), now).timestamp(), "over the weekend"
+    return today.timestamp(), now.timestamp(), "today"
+
+
+def rows_between(start, end, plugs):
+    if not plugs:
+        return []
+    marks = ",".join("?" * len(plugs))
+    with db() as con:
+        return con.execute(
+            f"SELECT plug, watts, ts FROM readings WHERE ts >= ? AND ts <= ? "
+            f"AND plug IN ({marks}) ORDER BY ts", [start, end, *plugs]).fetchall()
+
+
+def kwh_between(start, end, plugs):
+    return sum(integrate_kwh(rows_between(start, end, plugs)).values())
+
+
+def reply(text, action=None):
+    return {"answer": text, "action": action}
+
+
+def answer_query(q):
+    intent = (q.get("intent") or "").lower()
+    attr = (q.get("attribute") or "").lower()
+    scope = (q.get("scope") or "").lower()
+    label = q.get("appliance")
+    start, end, when = time_window(q.get("time_context"))
+
+    if scope == "out_of_scope" or intent == "out_of_scope":
+        return reply("Sorry, I can only help with your home's energy use.")
+    if scope == "ambiguous_reference" or key(label) == "unknownappliance":
+        return reply("Which appliance do you mean?")
+
+    # ---- whole home
+    if scope == "household_energy" or key(label) in NO_APPLIANCE:
+        plugs = sensor_plugs()
+        if intent == "cost_estimation":
+            try:                                    # same live projection the dashboard uses
+                hh, _ = current_household()
+                _, today_kwh, live_watts, _ = live_state()
+                f = engine.live_forecast(hh, today_kwh, live_watts, dt.datetime.now())
+                mtd, proj = f["month_to_date_kwh"], f["projected_kwh"]
+                return reply(f"So far this month you've used {mtd:.1f} kilowatt hours, "
+                             f"about {mtd * TARIFF_SGD_PER_KWH:.2f} dollars. At this rate you'll "
+                             f"reach {proj:.0f} kilowatt hours, about {proj * TARIFF_SGD_PER_KWH:.2f} dollars.")
+            except Exception as e:
+                print("forecast failed, using window answer:", e)
+        kwh = kwh_between(start, end, plugs)
+        return reply(f"Your home used {kwh:.2f} kilowatt hours {when}, "
+                     f"about {kwh * TARIFF_SGD_PER_KWH:.2f} dollars.")
+
+    # ---- single appliance: classifier label first, then the heard text
+    group = group_of(label) or group_from_text(q.get("text"))
+    if group is None:
+        return reply(f"I don't have a sensor for the {norm(label) or 'that appliance'}.")
+    name, plugs = SPOKEN[group], sensor_plugs(group)
+
+    if intent == "device_control":
+        if group in CONTROLLABLE:
+            return reply(f"Okay, switching the {name}.", {"plug": plugs[0] if plugs else group, "cmd": "toggle"})
+        return reply(f"I can only monitor the {name} for now, I can't switch it.")
+
+    if intent == "cost_estimation" or attr == "running_cost":
+        kwh = kwh_between(start, end, plugs)
+        return reply(f"The {name} cost about {kwh * TARIFF_SGD_PER_KWH:.2f} dollars {when}.")
+
+    if intent == "energy_usage" or attr == "electricity_consumption":
+        return reply(f"The {name} used {kwh_between(start, end, plugs):.2f} kilowatt hours {when}.")
+
+    live = [r for r in latest_rows() if r["plug"] in plugs]
+
+    if intent == "standby_consumption" or attr == "standby_power":
+        rows = [r["watts"] for r in rows_between(start, end, plugs) if r["watts"] > 0.5]
+        if rows:
+            return reply(f"The {name}'s lowest draw {when} was {min(rows):.1f} watts.")
+        return reply(f"I have no standby readings for the {name} {when}.")
+
+    if intent == "abnormal_consumption" or attr == "unexpected_usage":
+        rows = [r["watts"] for r in rows_between(start, end, plugs)]
+        online = [r for r in live if r["online"]]
+        if rows and online:
+            now_w, avg_w = sum(r["watts"] for r in online), sum(rows) / len(rows)
+            verdict = "higher than usual" if now_w > 1.5 * avg_w else "normal"
+            return reply(f"The {name} is using {now_w:.0f} watts, against an average of "
+                         f"{avg_w:.0f} watts {when}. That looks {verdict}.")
+
+    if intent in {"electricity_saving", "efficiency_advice", "schedule_optimization",
+                  "energy_comparison", "usage_habit", "general_information"}:
+        return reply(f"I can only report live usage and cost for the {name} for now.")
+
+    # default: what is it doing right now
+    online = [r for r in live if r["online"]]
+    if not live:
+        return reply(f"I have no readings from the {name} yet.")
+    if not online:
+        return reply(f"The {name} looks offline.")
+    watts = sum(r["watts"] for r in online)
+    return reply(f"The {name} is {'on' if watts > 5 else 'off'}, using {watts:.0f} watts.")
+
+
+@app.post("/api/ask")
+def ask():
+    """Body: classifier labels {appliance, intent, attribute, scope, time_context, ...} + optional text."""
+    q = request.get_json(silent=True) or {}
+    print("ASK:", q)
+    return jsonify(answer_query(q))
 
 
 if __name__ == "__main__":
