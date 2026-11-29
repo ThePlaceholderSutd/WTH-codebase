@@ -6,6 +6,7 @@ transformers
 sentence-transformers
 scikit-learn
 requests
+groq
 
 # app.py (Flask side)
 flask

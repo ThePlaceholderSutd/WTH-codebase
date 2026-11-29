@@ -431,6 +431,19 @@ def ask():
     return jsonify(answer_query(q))
 
 
+@app.get("/api/appliances")
+def appliances():
+    """Which sensor appliances exist (from the readings table) and whether each is online."""
+    def grp(p):
+        return group_of(p) or group_of(str(engine.plug_to_appliance(p)))
+    online = {grp(r["plug"]) for r in latest_rows() if r["online"]}
+    plugs = {}
+    for p in sensor_plugs():
+        plugs.setdefault(grp(p), []).append(p)
+    return jsonify([{"name": SPOKEN[g], "plugs": sorted(ps), "online": g in online}
+                    for g, ps in sorted(plugs.items()) if g])
+
+
 if __name__ == "__main__":
     # host 0.0.0.0 so the ESP32 on the same Wi-Fi can reach your laptop.
     app.run(host="0.0.0.0", port=5000, debug=True)

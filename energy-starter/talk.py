@@ -64,7 +64,6 @@ if groq_client is None:
 ser = serial.Serial(PORT, BAUD_RATE, timeout=0.1)
 time.sleep(2)
 ser.reset_input_buffer()
-
 # recording state
 rec_proc = None
 rec_tmp = None
@@ -203,6 +202,25 @@ def process(audio, sr):
     speak(reply["answer"])
 
 
+def print_appliances():
+    """Show which appliances the server knows about, once at startup."""
+    if not USE_SERVER:
+        return
+    try:
+        r = requests.get(API_URL.rsplit("/", 1)[0] + "/appliances", timeout=3)
+        r.raise_for_status()
+        items = r.json()
+    except Exception as e:
+        print("Could not load appliance list:", e)
+        return
+    if not items:
+        print("Appliances: none found yet")
+        return
+    print(f"Appliances ({len(items)}):")
+    for it in items:
+        print(f"  - {it['name']} [{'online' if it['online'] else 'offline'}] plugs: {', '.join(it['plugs'])}")
+
+
 def finish_recording():
     result = stop_recording()
     if result is None:
@@ -214,6 +232,7 @@ def finish_recording():
 
 print(f"Port open: {ser.port} @ {ser.baudrate}")
 print(f"Server: {API_URL if USE_SERVER else 'OFF (labels only)'}")
+print_appliances()
 print("Ready. Hold the button to talk (Ctrl+C to quit)...")
 try:
     while True:
