@@ -14,22 +14,30 @@ import numpy as np
 import torch
 import serial
 import requests
+from dotenv import load_dotenv
+from groq import Groq
 from transformers import pipeline
 from transformers.utils import logging as hf_logging
 from sentence_transformers import SentenceTransformer
 from pathlib import Path
 
 hf_logging.set_verbosity_error()
-BASE= Path(__file__).resolve().parent.parent.parent
+                            # reads GROQ_API_KEY from .env
+
+BASE = Path(__file__).resolve().parent.parent
 PORT = "/dev/ttyACM0"
 BAUD_RATE = 115200
-WHISPER_DIR = os.path.join(BASE, "whisper-tiny")
-
+WHISPER_DIR = os.path.join(BASE.parent, "whisper-tiny")
+load_dotenv(os.path.join(BASE,".env"))      
 USE_SERVER = True                             # False = skip Flask, print placeholder answers
 API_URL = "http://localhost:5000/api/ask"     # Flask on Windows + WSL2: use the Windows host IP
 SPEAK = True                                  # speak answers with espeak (skipped if not installed)
 MAX_SECONDS = 20                              # safety cutoff if the button release is lost
 MIN_SECONDS = 0.4                             # ignore accidental taps
+
+GROQ_MODEL = "openai/gpt-oss-120b"           # open-source model on Groq; change if it is retired
+GROQ_SYSTEM = ("You are a friendly voice assistant on a small home energy device. "
+               "Answer in one or two short plain sentences, no lists, no markdown, no emojis.")
 
 target_cols = [
     'appliance', 'appliance_category', 'intent', 'situation',
@@ -37,7 +45,7 @@ target_cols = [
     'utterance_type', 'scope'
 ]
 
-emb_model = SentenceTransformer(os.path.join(BASE, "local_model"))
+emb_model = SentenceTransformer(os.path.join(BASE.parent, "local_model"))
 with open(("reg_model/cater.pkl"), "rb") as f:
     model = pickle.load(f)
 with open(("reg_model/encode.pkl"), "rb") as f:
@@ -48,6 +56,10 @@ asr = pipeline(
     model=WHISPER_DIR,
     device=0 if torch.cuda.is_available() else -1,
 )
+
+groq_client = Groq(timeout=8.0) if os.environ.get("GROQ_API_KEY") else None
+if groq_client is None:
+    print("GROQ_API_KEY not set: off-topic questions will get a fixed reply.")
 
 ser = serial.Serial(PORT, BAUD_RATE, timeout=0.1)
 time.sleep(2)
@@ -136,6 +148,30 @@ def get_reply(payload):
     return {"answer": f"I understood: {appliance}, {intent}.", "action": None}
 
 
+def is_off_topic(labels):
+    return (labels.get("appliance") == "not_energy_related"
+            or labels.get("scope") == "out_of_scope"
+            or labels.get("intent") == "out_of_scope")
+
+
+def chat_answer(text):
+    """Send a non-energy question to an open-source model on Groq."""
+    if groq_client is None:
+        return "Sorry, I can only help with your home's energy use."
+    try:
+        out = groq_client.chat.completions.create(
+            model=GROQ_MODEL,
+            messages=[{"role": "system", "content": GROQ_SYSTEM},
+                      {"role": "user", "content": text}],
+            max_tokens=120,
+            temperature=0.5,
+        )
+        return out.choices[0].message.content.strip()
+    except Exception as e:
+        print("Groq error:", e)
+        return "Sorry, I couldn't think of an answer to that."
+
+
 def speak(text):
     if SPEAK and shutil.which("espeak"):
         subprocess.run(["espeak", text],
@@ -157,7 +193,11 @@ def process(audio, sr):
     labels = {k: str(v) for k, v in zip(target_cols, decoded[0])}
     print("Labels:", labels)
 
-    reply = get_reply({**labels, "text": text})      # text lets the server catch a wrong appliance label
+    if is_off_topic(labels):
+        print("Off-topic, asking Groq...")
+        reply = {"answer": chat_answer(text), "action": None}
+    else:
+        reply = get_reply({**labels, "text": text})  # text lets the server catch a wrong appliance label
     print("Answer:", reply["answer"])
     send_to_esp({"say": reply["answer"], "action": reply.get("action"), "labels": labels})
     speak(reply["answer"])
