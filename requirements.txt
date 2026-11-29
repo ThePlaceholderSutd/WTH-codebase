@@ -1,0 +1,14 @@
+# talk.py (voice side)
+pyserial
+numpy
+torch
+transformers
+sentence-transformers
+scikit-learn
+requests
+
+# app.py (Flask side)
+flask
+
+# the classifier pickle or model/ may also need these
+pandas
