@@ -1,0 +1,121 @@
+{# Settings (page pattern 5): the household's planning area + flat type. They set the monthly limit
+   (model/baselines.json) and the rooms on every dashboard. First visit lands here (see app.py). #}
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ "Set up your home" if first_run else "Settings" }}</h1>
+      <p class="page-sub">
+        {% if first_run %}Choose where you live and your flat type. Your dashboards open once this is saved.
+        {% else %}Your home sets your monthly limit and the rooms on your dashboards.{% endif %}
+      </p>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="householdHeading">
+    <div class="card-head">
+      <div>
+        <h2 class="section-title" id="householdHeading">Household</h2>
+        <p class="section-sub">Your monthly limit is the average usage for your flat type in your planning area.</p>
+      </div>
+    </div>
+
+    <form class="settings-form" id="householdForm" novalidate>
+      <div class="field">
+        <label for="areaSelect">Planning area</label>
+        <select id="areaSelect" name="area" aria-describedby="areaHelp"></select>
+        <p class="help" id="areaHelp">The town your flat is in.</p>
+      </div>
+      <div class="field">
+        <label for="flatSelect">Flat type</label>
+        <select id="flatSelect" name="flat_type" aria-describedby="flatHelp"></select>
+        <p class="help" id="flatHelp">Sets your limit and how many rooms we track.</p>
+      </div>
+      <div class="settings-summary" id="limitPreview" aria-live="polite">–</div>
+      <div class="form-actions">
+        <button class="btn" type="submit">{{ "Save and open dashboard" if first_run else "Save changes" }}</button>
+        <span class="form-status" id="saveStatus" role="status"></span>
+      </div>
+    </form>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  "use strict";
+  const { $, escapeHtml: esc, num, getJSON } = window.HE;
+  const FIRST_RUN = {{ "true" if first_run else "false" }};
+  const DRAFT_KEY = "tamagotSettingsDraft";      // unsaved choices survive a refresh or tab close
+  let options = null, saved = null;
+
+  const draft = () => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); } catch (_) { return null; } };
+  const keepDraft = () => localStorage.setItem(DRAFT_KEY, JSON.stringify({ area: $("areaSelect").value, flat_type: $("flatSelect").value }));
+  const dropDraft = () => localStorage.removeItem(DRAFT_KEY);
+
+  function fillFlats(selected) {
+    const area = options.areas.find(a => a.area === $("areaSelect").value);
+    $("flatSelect").innerHTML = Object.entries(options.flat_types).map(([k, label]) =>
+      `<option value="${k}">${esc(label)}</option>`).join("");
+    $("flatSelect").value = selected && options.flat_types[selected] ? selected : "four_rm";
+    preview(area);
+  }
+
+  // what this choice means: limit, rooms and sensors
+  function preview(area = options.areas.find(a => a.area === $("areaSelect").value)) {
+    const flat = $("flatSelect").value;
+    const kwh = area.flat_kwh[flat];
+    const rooms = options.flat_rooms[flat];
+    $("limitPreview").innerHTML =
+      `Monthly limit <strong>${kwh ? `${num(kwh)} kWh` : `${num(area.avg_kwh)} kWh`}</strong>`
+      + (kwh ? "" : " (area average: no data for this flat type here)")
+      + ` · <strong>${rooms} rooms</strong> · sensors: ${options.sensors.map(esc).join(", ")}`;
+  }
+
+  async function load() {
+    const s = await getJSON("/api/settings");
+    options = s.options;
+    saved = s.household;
+    $("areaSelect").innerHTML = options.areas.map(a => `<option value="${esc(a.area)}">${esc(a.area)}</option>`).join("");
+    const d = draft();
+    const pick = (d && options.areas.some(a => a.area === d.area)) ? d : saved;
+    if (pick) $("areaSelect").value = pick.area;
+    fillFlats(pick ? pick.flat_type : "four_rm");
+    if (d && saved && (d.area !== saved.area || d.flat_type !== saved.flat_type)) {
+      $("saveStatus").textContent = "Restored your unsaved changes.";
+    }
+  }
+
+  $("areaSelect").addEventListener("change", () => { fillFlats($("flatSelect").value); keepDraft(); $("saveStatus").textContent = ""; });
+  $("flatSelect").addEventListener("change", () => { preview(); keepDraft(); $("saveStatus").textContent = ""; });
+
+  $("householdForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    $("saveStatus").textContent = "Saving…";
+    try {
+      const r = await fetch("/api/settings", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ area: $("areaSelect").value, flat_type: $("flatSelect").value })
+      });
+      const body = await r.json();
+      if (!r.ok) throw new Error(body.error || r.status);
+      dropDraft();
+      if (FIRST_RUN) { location.href = "/"; return; }
+      saved = body.household;
+      $("saveStatus").innerHTML = `Saved. Your limit is now ${num(saved.limit_kwh)} kWh. <a href="/">Open overview</a>`;
+    } catch (err) {
+      $("saveStatus").textContent = "Couldn't save: the hub didn't respond. Your choices are kept here, so try again.";
+    }
+  });
+
+  load().catch(() => { $("limitPreview").textContent = "Couldn't load the area list: the hub didn't respond. Refresh to try again."; });
+
+  // top-bar status: how many of the 3 sensors are reporting
+  getJSON("/api/latest")
+    .then(rows => { const on = rows.filter(r => r.online).length; HE.setConnection(`${on} of 3 sensors online`, on ? "live" : "wait"); })
+    .catch(() => HE.setConnection(HE.SERVER_DOWN, "down"));
+})();
+</script>
+{% endblock %}

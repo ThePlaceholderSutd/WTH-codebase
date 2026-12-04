@@ -1,0 +1,118 @@
+{# Daily / weekly / monthly dashboards (page pattern 4, Dashboard: read-only glance) share this page;
+   `page` picks the view. Logic: static/dashboard.js. Household settings live on /settings. #}
+{% extends "base.html" %}
+{% set heading = {
+  "daily":   ("Daily",   "Today, hour by hour, from your sensors."),
+  "weekly":  ("Weekly",  "This week so far, plus the model's forecast to Sunday."),
+  "monthly": ("Monthly", "This month day by day, against your household limit."),
+}[page] %}
+{# hero tiles: (period, limit label) — today / this week use a pro-rated share of the monthly limit #}
+{% set hero = {
+  "daily":   ("today",      "Daily budget"),
+  "weekly":  ("this week",  "Weekly budget"),
+  "monthly": ("this month", "Monthly limit"),
+}[page] %}
+{# ledger card: (title, description, first column) #}
+{% set ledger = {
+  "daily":   ("Daily energy ledger",   "Each day's kWh and cost this month, from the hub and the prediction model.", "Day"),
+  "weekly":  ("Weekly energy ledger",  "Each week's kWh and cost this month (Monday to Sunday), against a usual week.", "Week"),
+  "monthly": ("Monthly energy ledger", "Each month's kWh and bill: this month so far and your previous months, against your limit.", "Month"),
+}[page] %}
+{% block title %}{{ heading[0] }}{% endblock %}
+
+{% block content %}
+  <div class="page-head">
+    <div>
+      <h1>{{ heading[0] }}</h1>
+      <p class="page-sub">{{ heading[1] }}</p>
+    </div>
+    <div class="household-line"><span id="householdLine">–</span><a href="{{ url_for('settings_page') }}">Change home</a></div>
+  </div>
+
+  <!-- Headline numbers -->
+  <div class="hero-grid">
+    <div class="hero-card">
+      <div>
+        <div class="micro-label">Used so far {{ hero[0] }}</div>
+        <div id="heroTotalKwh" class="hero-kwh">–</div>
+      </div>
+      <div class="hero-sub">
+        <span>Drawing <strong id="heroLiveWatts">–</strong></span>
+        <span id="heroDayLabel">–</span>
+      </div>
+    </div>
+    <div class="hero-card">
+      <div class="hero-top">
+        <div>
+          <div class="micro-label">Running bill {{ hero[0] }} · <span id="tariffLabel">–</span>/kWh</div>
+          <div id="heroRunningBill" class="hero-bill">–</div>
+        </div>
+        {% if page == "monthly" %}<span id="heroMood"></span>{% endif %}
+      </div>
+      <div class="hero-sub">
+        <span>{{ hero[1] }} <strong id="heroLimitLabel">–</strong></span>
+        <span><strong id="heroLimitPct">–</strong> used</span>
+      </div>
+    </div>
+  </div>
+
+  {% if page == "weekly" %}
+  <!-- Model prediction, weekly page only (static/model_report.js) -->
+  <section class="card" id="modelCard" aria-live="polite">
+    <h2 class="section-title">Model prediction</h2>
+    <p class="section-sub">Loading the model's prediction…</p>
+  </section>
+  {% endif %}
+
+  <!-- Main chart -->
+  <section class="card">
+    <div class="chart-top">
+      <div>
+        <h2 class="section-title" id="chartTitle">–</h2>
+        <p class="section-sub" id="chartSubtitle"></p>
+      </div>
+    </div>
+    <div class="view-kpis" id="viewKpiStrip"></div>
+    <div class="legend-bar">
+      <span class="legend-item"><span class="swatch actual"></span>Energy used</span>
+      <span class="legend-item"><span class="swatch forecast"></span>Forecast</span>
+      <span class="legend-item"><span class="swatch benchmark"></span>Household benchmark pace</span>
+    </div>
+    <div class="canvas-box">
+      <canvas id="energyChart" role="img" aria-label="Cumulative energy use chart"></canvas>
+      <div class="chart-tooltip" id="chartTooltip">Hover or tap the chart to inspect values</div>
+    </div>
+    <div class="sub-panel" id="belowGraphPanel"></div>
+  </section>
+
+  <!-- Usage breakdown: the 3 sensors and the rooms, for this page's period -->
+  <section class="card" aria-labelledby="usageHeading">
+    <div class="card-head">
+      <div>
+        <h2 class="section-title" id="usageHeading">Usage breakdown</h2>
+        <p class="section-sub">{{ {"daily": "Today so far.", "weekly": "This week, Monday to today.", "monthly": "This month so far."}[page] }}</p>
+      </div>
+      <span class="meta" id="sensorStatus"></span>
+    </div>
+    <div id="rankedApplianceList"></div>
+  </section>
+
+  <!-- Ledger -->
+  <section class="card" aria-labelledby="ledgerHeading">
+    <div class="card-head">
+      <div>
+        <h2 class="section-title" id="ledgerHeading">{{ ledger[0] }}</h2>
+        <p class="section-sub">{{ ledger[1] }}</p>
+      </div>
+      <span class="meta" id="ledgerCount"></span>
+    </div>
+    <div class="ledger-head"><span>{{ ledger[2] }}</span><span>Usage</span><span>Cost</span></div>
+    <div id="transactionLedger" class="ledger-list" aria-live="polite"></div>
+  </section>
+
+{% endblock %}
+
+{% block scripts %}
+  <script src="{{ url_for('static', filename='dashboard.js') }}"></script>
+  {% if page == "weekly" %}<script src="{{ url_for('static', filename='model_report.js') }}"></script>{% endif %}
+{% endblock %}

@@ -1,4 +1,4 @@
-# Home Energy Monitor – starter kit (ESP32-network mode)
+# tamagot-GPT – starter kit (ESP32-network mode)
 
 The ESP32 hub creates its own Wi-Fi network, **EnergyHub**. The plug nodes, the laptop and your phone all join it. No router, hotspot or internet is needed.
 
@@ -12,16 +12,30 @@ plug nodes --POST {"plug","watts"}--> ESP32 hub (192.168.4.1) --POST /api/readin
 
 ```
 energy-starter/
-├── app.py                      # Flask backend + API (unchanged API)
-├── templates/index.html        # dashboard
-├── static/                     # Bootstrap + Chart.js copies, so the page works offline
-│   ├── bootstrap.min.css
-│   └── chart.umd.js
-├── esp32_hub/esp32_hub.ino     # creates EnergyHub Wi-Fi, forwards readings to Flask
-└── esp32_plug/esp32_plug.ino   # one per appliance, sends readings to the hub
+├── app.py                      # Flask backend + API
+├── model/
+│   ├── simulate_usage.py       # prediction model (run it to regenerate simulation.json)
+│   ├── engine.py               # app-facing layer: model + today's live readings
+│   ├── history_db.py           # seeds the synthetic history into SQLite
+│   ├── extract_baselines.py    # one-off: builds baselines.json from the planning-area GeoJSON
+│   ├── baselines.json          # monthly kWh limit per planning area / flat type
+│   └── simulation.json         # precomputed demo output (reference)
+├── templates/
+│   ├── base.html               # shared layout: header, nav tabs (Overview/Daily/Weekly/Monthly)
+│   ├── index.html              # Overview: live snapshot
+│   ├── settings.html           # Settings: planning area + flat type (first visit lands here)
+│   └── period.html             # Daily/Weekly/Monthly dashboards (one template, `page` picks the view)
+└── static/                     # no CDN, so pages work offline on the ESP32 network
+    ├── app.css                 # shared design system for every page
+    ├── common.js               # shared helpers (formatting, fetch, live badge, pixel icons, mood sprites, usage table)
+    ├── dashboard.js            # daily/weekly/monthly logic + canvas chart
+    ├── model_report.js         # model prediction card on the period pages
+    └── fonts/                  # Pixelify Sans + VT323 (OFL), self-hosted
 ```
 
-Keep the folder structure as it is. Arduino needs each `.ino` file inside a folder with the same name, and Flask expects `templates/` and `static/` next to `app.py`.
+`energy.db` (SQLite) is created next to `app.py` on first run and is not tracked.
+
+The ESP32 sketches (`esp32_hub.ino`, the plug sketches and the LCD sketch) are not kept in this repo. Arduino needs each `.ino` file inside a folder with the same name, and Flask expects `templates/` and `static/` next to `app.py`.
 
 ## 1. First-time ESP32 setup (~20 min)
 
@@ -84,10 +98,28 @@ Join the phone to **EnergyHub** and open `http://192.168.4.2:5000` (your laptop'
 | Method | Path | Body / returns |
 | --- | --- | --- |
 | POST | hub `/reading` | `{"plug":"fridge","watts":90.2}` (from plug nodes) |
-| POST | Flask `/api/readings` | same JSON (from the hub). The server adds the timestamp |
+| POST | Flask `/api/readings` | same JSON (from the hub), or the phone-page payload `{"appliance":"AC","watts":1150,"state":"on"}` (`state` `"off"` is stored as 0 W). The server adds the timestamp |
 | GET | Flask `/api/latest` | latest watts per plug, plus `online` (seen in the last 15 s) |
-| GET | Flask `/api/forecast` | kWh and cost so far this month, projected month-end kWh and cost, kWh per plug |
+| GET / POST | Flask `/api/settings` | GET: saved household + area/flat-type options. POST `{"area":"PUNGGOL","flat_type":"four_rm"}` (`one_to_two_rm`, `three_rm`, `four_rm`, `five_rm_exec`) |
+| GET | Flask `/api/forecast` | month-to-date and projected kWh/cost, 80% range, limit, % used, exceed probability, crossing date, `mood`/`led`/`buzzer`, bill vs last months, running cost per hour, kWh per plug (month and today), `days` (every day of the month: actual kWh where known, projected kWh for the rest), `last_month_kwh` |
+| GET | Flask `/api/report/daily` | today so far vs a usual day for this weekday, per-appliance kWh/cost/watts, `hourly` kWh for each hour so far (plugs + estimated background), last 7 days' check, insights |
+| GET | Flask `/api/report/weekly?week=N` | the model's weekly report for a completed week (default: latest). Same shape as `weekly_reports[i]` in `model/simulation.json` |
+| GET | Flask `/api/report/monthly` | the model's monthly summary over the completed days so far (`complete: false` until month end; an unfinished month is judged on the same live projection as `/api/forecast`) + `history_months`. Same shape as `monthly_summary` in `model/simulation.json` |
+
+The pages `/daily`, `/weekly` and `/monthly` (also `/daily.html` etc.) render `templates/period.html` (Flask passes `page`). It uses `static/dashboard.js`, which polls `/api/forecast` and `/api/report/daily` every 5 s and the page's own `/api/report/weekly` or `/monthly` every minute. Household settings (planning area + flat type) are on `/settings`, which uses `/api/settings`; until a household is saved, every dashboard redirects there.
+
+**3 sensors + rooms:** the household has 3 smart-plug sensors: **Aircon, Fridge and TV**. Plug names are matched to them (`AC`/`aircon` → Aircon, `fridge` → Fridge, `tv` → TV); readings from any other plug name are stored but ignored by the dashboards and the model. Everything else in the home has no sensor and is modelled per room: **Room 1 … Room N**, where N comes from the flat type chosen in Settings (1-2 room → 2, 3 room → 3, 4 room → 4, 5 room / Exec → 5). Room usage is synthetic history, and today's room usage is estimated from each room's usual daily kWh. The sensors and rooms are fixed by the flat type; there is no way to add plugs from the dashboard.
 
 ## About the forecast
 
-The projection is the average power so far multiplied by the length of the month. With only a few minutes of data it jumps around a lot. Record a day or more before the demo, and set `TARIFF_SGD_PER_KWH` in `app.py` to the current SP Group tariff.
+The forecast comes from the prediction model in `model/` and runs in **hybrid** mode:
+
+- On first visit the dashboard asks for the planning area and flat type. The monthly **limit** is that average from `baselines.json` (it falls back to the area average, marked "estimate", when there's no figure for that flat type).
+- The household **before today is synthetic**. The model generates 2 months of seeded history (Sep–Oct 2026) and Nov 1–27, scaled to the chosen flat type. The calendar is pinned to the model's "today", 28 Nov 2026.
+- **Today is real**: kWh from the plug readings since midnight, plus an estimated untracked background load (kitchen, misc).
+- Projection = month so far + the rest of today at the **current** live draw + the remaining days at the learned weekday average × this month's trend. Switching an appliance on or off changes the projection and mood on the next refresh.
+- Mood: projected/limit < 0.90 happy, < 1.00 neutral, < 1.10 worried, otherwise angry. It's also angry, with `buzzer: true`, once the limit is actually crossed.
+
+The tariff (`TARIFF_SGD_PER_KWH` in `model/simulate_usage.py`) is the SP Group Q4 2026 rate including GST.
+
+**Hub / phone page:** re-send each appliance's current state at least every 10 s, not only when it changes. Otherwise the plug shows offline after 15 s, and gaps longer than 60 s are not counted as energy.

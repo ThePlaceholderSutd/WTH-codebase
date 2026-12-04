@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ page_title }}{% endblock %} · tamagot-GPT</title>
+  <!-- Served from static/ so it works on the ESP32's network (no internet) -->
+  <link rel="preload" href="{{ url_for('static', filename='fonts/PixelifySans.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="{{ url_for('static', filename='fonts/VT323.woff2') }}" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+</head>
+<body data-timeline="{{ page }}">
+
+  <!-- App chrome: full width, never capped (only .page is) -->
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('index') }}">
+      <span class="brand-mark" aria-hidden="true"><span data-icon="bolt"></span></span>
+      tamagot-GPT
+    </a>
+    <nav class="nav-tabs" aria-label="Dashboards">
+      {% for key, label, endpoint in [
+          ("overview", "Overview", "index"),
+          ("daily", "Daily", "daily_page"),
+          ("weekly", "Weekly", "weekly_page"),
+          ("monthly", "Monthly", "monthly_page")] %}
+      <a class="tab-btn{% if page == key %} active{% endif %}" id="nav{{ label }}" href="{{ url_for(endpoint) }}"
+         {% if page == key %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </nav>
+    <div class="top-right">
+      <div class="live-badge" id="liveBadge" data-state="wait" role="status">
+        <span class="pulse-dot" aria-hidden="true"></span><span id="connStatus">Connecting…</span>
+      </div>
+      <a class="top-link" href="{{ url_for('settings_page') }}" aria-label="Settings"
+         {% if page == "settings" %}aria-current="page"{% endif %}>
+        <span data-icon="sliders" aria-hidden="true"></span>
+        <span class="label">Settings</span>
+      </a>
+    </div>
+  </header>
+
+  <main class="page">
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="{{ url_for('static', filename='common.js') }}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
