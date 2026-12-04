@@ -16,22 +16,26 @@ energy-starter/
 ├── model/
 │   ├── simulate_usage.py       # prediction model (run it to regenerate simulation.json)
 │   ├── engine.py               # app-facing layer: model + today's live readings
+│   ├── history_db.py           # seeds the synthetic history into SQLite
+│   ├── extract_baselines.py    # one-off: builds baselines.json from the planning-area GeoJSON
 │   ├── baselines.json          # monthly kWh limit per planning area / flat type
 │   └── simulation.json         # precomputed demo output (reference)
-├── templates/base.html         # shared layout: header, nav tabs (Overview/Daily/Weekly/Monthly)
-├── templates/index.html        # Overview: live snapshot
-├── templates/settings.html     # Settings: planning area + flat type (first visit lands here)
-├── templates/period.html       # Daily/Weekly/Monthly dashboards (one template, `page` picks the view)
-├── static/                     # no CDN, so pages work offline on the ESP32 network
-│   ├── app.css                 # shared design system for every page
-│   ├── common.js               # shared helpers (formatting, fetch, live badge, pixel icons, mood sprites, usage table)
-│   ├── fonts/                  # Pixelify Sans (OFL), self-hosted display font
-│   └── dashboard.js            # daily/weekly/monthly logic + canvas chart
-├── esp32_hub/esp32_hub.ino     # creates EnergyHub Wi-Fi, forwards readings to Flask
-└── esp32_plug/esp32_plug.ino   # one per appliance, sends readings to the hub
+├── templates/
+│   ├── base.html               # shared layout: header, nav tabs (Overview/Daily/Weekly/Monthly)
+│   ├── index.html              # Overview: live snapshot
+│   ├── settings.html           # Settings: planning area + flat type (first visit lands here)
+│   └── period.html             # Daily/Weekly/Monthly dashboards (one template, `page` picks the view)
+└── static/                     # no CDN, so pages work offline on the ESP32 network
+    ├── app.css                 # shared design system for every page
+    ├── common.js               # shared helpers (formatting, fetch, live badge, pixel icons, mood sprites, usage table)
+    ├── dashboard.js            # daily/weekly/monthly logic + canvas chart
+    ├── model_report.js         # model prediction card on the period pages
+    └── fonts/                  # Pixelify Sans + VT323 (OFL), self-hosted
 ```
 
-Keep the folder structure as it is. Arduino needs each `.ino` file inside a folder with the same name, and Flask expects `templates/` and `static/` next to `app.py`.
+`energy.db` (SQLite) is created next to `app.py` on first run and is not tracked.
+
+The ESP32 sketches (`esp32_hub.ino`, the plug sketches and the LCD sketch) are not kept in this repo. Arduino needs each `.ino` file inside a folder with the same name, and Flask expects `templates/` and `static/` next to `app.py`.
 
 ## 1. First-time ESP32 setup (~20 min)
 

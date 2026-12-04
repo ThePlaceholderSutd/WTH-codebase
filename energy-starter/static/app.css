@@ -260,7 +260,7 @@ button, input, select { font: inherit; }
 .sub-panel:empty { display: none; }
 .sub-panel-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: var(--s1) var(--s3); margin-bottom: var(--s2); color: var(--text-3); font-size: var(--fs-meta); }
 .insights { display: grid; gap: var(--s2); }
-.mini-row, .insight {
+.insight {
   display: flex; align-items: flex-start; gap: var(--s3);
   padding: var(--s3) var(--s4);
   background: var(--surface-2); border: var(--bw) solid var(--border);
@@ -282,7 +282,7 @@ button, input, select { font: inherit; }
 .empty-state h3 { font-size: var(--fs-sec); font-weight: 600; }
 .empty-state p { margin-top: var(--s1); color: var(--text-2); font-size: var(--fs-sec); }
 .empty-state a { display: inline-flex; align-items: center; min-height: var(--hit); margin-top: var(--s1); font-weight: 500; }
-.ledger-empty, .empty-appliances {
+.empty-appliances {
   padding: var(--s4); color: var(--text-2); font-size: var(--fs-sec); text-align: center;
   border: var(--bw) solid var(--border); background: var(--surface-2);
 }

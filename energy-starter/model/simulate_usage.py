@@ -16,7 +16,7 @@ The monthly limit is read from baselines.json (see AREA / FLAT_TYPE below).
 import json
 import math
 import random
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent / "simulation.json"

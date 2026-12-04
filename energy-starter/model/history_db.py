@@ -11,7 +11,7 @@ Running it again replaces the old history (it never touches the live `readings` 
 import random
 import sqlite3
 import sys
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 try:                                    # imported by app.py as model.history_db
